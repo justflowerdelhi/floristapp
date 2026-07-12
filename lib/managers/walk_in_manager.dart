@@ -1,0 +1,147 @@
+import '../models/payment_split.dart';
+import '../models/walk_in_enums.dart';
+import '../models/walk_in_line_item.dart';
+import '../models/walk_in_session.dart';
+import 'customer_manager.dart';
+import 'inventory_manager.dart';
+import 'order_manager.dart';
+import 'pricing_manager.dart';
+import 'scheduler_manager.dart';
+
+class SaveDraftResult {
+  final WalkInSession session;
+  final int grandTotalPaise;
+
+  const SaveDraftResult({
+    required this.session,
+    required this.grandTotalPaise,
+  });
+}
+
+class ConfirmOrderResult {
+  final int orderId;
+  final int grandTotalPaise;
+
+  const ConfirmOrderResult({
+    required this.orderId,
+    required this.grandTotalPaise,
+  });
+}
+
+class WalkInManager {
+  WalkInManager({
+    required CustomerManager customerManager,
+    required PricingManager pricingManager,
+    required OrderManager orderManager,
+    required InventoryManager inventoryManager,
+    required SchedulerManager schedulerManager,
+  })  : _customerManager = customerManager,
+        _pricingManager = pricingManager,
+        _orderManager = orderManager,
+        _inventoryManager = inventoryManager,
+        _schedulerManager = schedulerManager;
+
+  final CustomerManager _customerManager;
+  final PricingManager _pricingManager;
+  final OrderManager _orderManager;
+  final InventoryManager _inventoryManager;
+  final SchedulerManager _schedulerManager;
+
+  Future<WalkInSession> startOrResume(FulfilmentType type) async {
+    final draft = await _orderManager.loadLatestDraftForType(type);
+    return draft ?? WalkInSession.empty(type);
+  }
+
+  Future<String?> lookupCustomerName(String phone) async {
+    final customer = await _customerManager.lookupByPhone(phone);
+    return customer?.name;
+  }
+
+  Future<SaveDraftResult> saveDraft(WalkInSession session) async {
+    final ensuredCustomer = await _customerManager.ensureCustomer(
+      phone: session.customerPhone,
+      name: session.customerName,
+    );
+
+    final totals = _pricingManager.computeTotals(session.lines);
+    final draftId = await _orderManager.saveDraft(
+      session: session,
+      totals: totals,
+      customerId: ensuredCustomer?.id,
+    );
+
+    return SaveDraftResult(
+      session: session.copyWith(draftOrderId: draftId),
+      grandTotalPaise: totals.grandTotalPaise,
+    );
+  }
+
+  Future<ConfirmOrderResult> confirmOrder(WalkInSession session) async {
+    if (session.lines.isEmpty) {
+      throw StateError('Please add at least one product');
+    }
+
+    final ensuredCustomer = await _customerManager.ensureCustomer(
+      phone: session.customerPhone,
+      name: session.customerName,
+    );
+
+    final totals = _pricingManager.computeTotals(session.lines);
+    final paymentValidation = _pricingManager.validatePayments(
+      grandTotalPaise: totals.grandTotalPaise,
+      payments: session.payments,
+    );
+
+    if (!paymentValidation.isValid) {
+      throw StateError(
+          paymentValidation.message ?? 'Payment validation failed');
+    }
+
+    final draftId = await _orderManager.saveDraft(
+      session: session,
+      totals: totals,
+      customerId: ensuredCustomer?.id,
+    );
+
+    final confirmed = await _orderManager.confirmOrderDraft(orderId: draftId);
+
+    await _inventoryManager.recordOrderSales(
+      orderId: confirmed.orderId,
+      lineProductLinks: confirmed.lineProductLinks,
+    );
+
+    await _schedulerManager.publishWalkInOrderTask(
+      orderId: confirmed.orderId,
+      fulfilmentType: session.fulfilmentType,
+      scheduledAt: session.scheduledAt,
+      deliverySlotLabel: session.deliverySlot,
+    );
+
+    await _orderManager.enqueueReceiptAndWhatsappJobs(confirmed.orderId);
+
+    return ConfirmOrderResult(
+      orderId: confirmed.orderId,
+      grandTotalPaise: totals.grandTotalPaise,
+    );
+  }
+
+  WalkInSession withLines(WalkInSession session, List<WalkInLineItem> lines) {
+    return session.copyWith(lines: lines);
+  }
+
+  WalkInSession withSinglePayment(
+    WalkInSession session,
+    PaymentMethod method,
+    int grandTotalPaise,
+  ) {
+    return session.copyWith(
+      payments: [
+        PaymentSplit(method: method, amountPaise: grandTotalPaise),
+      ],
+    );
+  }
+
+  int currentGrandTotal(WalkInSession session) {
+    return _pricingManager.computeTotals(session.lines).grandTotalPaise;
+  }
+}

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/app_localizations.dart';
 import '../widgets/common_widgets.dart';
 
 class StaffScreen extends StatelessWidget {
@@ -9,10 +10,11 @@ class StaffScreen extends StatelessWidget {
     final colorScheme = Theme.of(context).colorScheme;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Staff'),
+        title: Text(l10n.staff),
       ),
       body: SafeArea(
         top: false,
@@ -27,7 +29,7 @@ class StaffScreen extends StatelessWidget {
                       height: 64,
                       child: TextField(
                         decoration: InputDecoration(
-                          hintText: 'Search by staff ID, name, role...',
+                          hintText: l10n.searchStaff,
                           prefixIcon: const Icon(Icons.search_rounded),
                           suffixIcon: const Icon(Icons.mic_none_rounded),
                           filled: true,
@@ -48,7 +50,7 @@ class StaffScreen extends StatelessWidget {
                     child: FilledButton.tonalIcon(
                       onPressed: () => _showFilterSheet(context),
                       icon: const Icon(Icons.tune_rounded),
-                      label: const Text('Filter'),
+                      label: Text(l10n.filter),
                       style: FilledButton.styleFrom(
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -189,13 +191,13 @@ class StaffScreen extends StatelessWidget {
                           const SizedBox(height: 12),
                           _buildDetailRow(
                             Icons.assignment,
-                            'Assigned Orders',
+                            l10n.assignedOrders,
                             '${member['assignedOrders']}',
                           ),
                           const SizedBox(height: 8),
                           _buildDetailRow(
                             Icons.task_alt,
-                            'Current Task',
+                            l10n.currentTask,
                             member['currentTask'] as String,
                           ),
                           const SizedBox(height: 12),
@@ -212,7 +214,7 @@ class StaffScreen extends StatelessWidget {
                                       child: OutlinedButton.icon(
                                         onPressed: () {},
                                         icon: const Icon(Icons.phone, size: 18),
-                                        label: const Text('Call'),
+                                        label: Text(l10n.call),
                                         style: OutlinedButton.styleFrom(
                                           minimumSize:
                                               const Size.fromHeight(48),
@@ -240,7 +242,7 @@ class StaffScreen extends StatelessWidget {
                                     child: OutlinedButton.icon(
                                       onPressed: () {},
                                       icon: const Icon(Icons.phone, size: 18),
-                                      label: const Text('Call'),
+                                      label: Text(l10n.call),
                                       style: OutlinedButton.styleFrom(
                                         minimumSize: const Size.fromHeight(48),
                                         shape: RoundedRectangleBorder(
@@ -273,7 +275,7 @@ class StaffScreen extends StatelessWidget {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {},
         icon: const Icon(Icons.person_add),
-        label: const Text('Add Staff'),
+        label: Text(l10n.addStaff),
       ),
     );
   }
@@ -324,6 +326,7 @@ class StaffScreen extends StatelessWidget {
   }
 
   void _showFilterSheet(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     showModalBottomSheet(
       context: context,
       useSafeArea: true,
@@ -335,22 +338,22 @@ class StaffScreen extends StatelessWidget {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Text(
-              'Filter Staff',
+              l10n.filterStaff,
               style: Theme.of(context).textTheme.titleLarge?.copyWith(
                     fontWeight: FontWeight.bold,
                   ),
             ),
             const SizedBox(height: 16),
             _buildFilterTile(
-                'Role', 'Lead Florist, Florist, Driver, Assistant'),
-            _buildFilterTile('Status', 'On Duty, On Delivery, Off Duty'),
-            _buildFilterTile('Assigned Orders', '0, 1-3, 4+'),
+                l10n.role, 'Lead Florist, Florist, Driver, Assistant'),
+            _buildFilterTile(l10n.status, 'On Duty, On Delivery, Off Duty'),
+            _buildFilterTile(l10n.assignedOrders, '0, 1-3, 4+'),
             const SizedBox(height: 8),
             SizedBox(
               width: double.infinity,
               child: FilledButton(
                 onPressed: () => Navigator.pop(context),
-                child: const Text('Apply Filters'),
+                child: Text(l10n.applyFilters),
               ),
             ),
           ],
@@ -371,6 +374,7 @@ class StaffScreen extends StatelessWidget {
   }
 
   void _showStaffActions(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     showModalBottomSheet(
       context: context,
       useSafeArea: true,
@@ -382,22 +386,22 @@ class StaffScreen extends StatelessWidget {
           children: [
             ListTile(
               leading: const Icon(Icons.edit_rounded),
-              title: const Text('Edit Staff'),
+              title: Text(l10n.editStaff),
               onTap: () => Navigator.pop(context),
             ),
             ListTile(
               leading: const Icon(Icons.content_copy_rounded),
-              title: const Text('Duplicate'),
+              title: Text(l10n.duplicate),
               onTap: () => Navigator.pop(context),
             ),
             ListTile(
               leading: const Icon(Icons.share_rounded),
-              title: const Text('Share'),
+              title: Text(l10n.share),
               onTap: () => Navigator.pop(context),
             ),
             ListTile(
               leading: const Icon(Icons.delete_rounded),
-              title: const Text('Delete'),
+              title: Text(l10n.delete),
               onTap: () => Navigator.pop(context),
             ),
           ],

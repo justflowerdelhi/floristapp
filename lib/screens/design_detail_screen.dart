@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/app_localizations.dart';
 
 class DesignDetailScreen extends StatefulWidget {
   final String designId;
@@ -7,6 +8,7 @@ class DesignDetailScreen extends StatefulWidget {
   final String image;
   final String flower;
   final String color;
+  final String status;
   final bool isFavorite;
   final int photoCount;
 
@@ -18,6 +20,7 @@ class DesignDetailScreen extends StatefulWidget {
     required this.image,
     required this.flower,
     required this.color,
+    this.status = 'needs_review',
     required this.isFavorite,
     required this.photoCount,
   });
@@ -47,6 +50,9 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final l10n = AppLocalizations.of(context)!;
+    final normalizedStatus = _normalizeStatus(widget.status);
+    final isReady = normalizedStatus == 'ready';
 
     return Scaffold(
       body: CustomScrollView(
@@ -59,7 +65,8 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
             ),
             actions: [
               IconButton(
-                icon: Icon(_isFavorite ? Icons.favorite : Icons.favorite_border),
+                icon:
+                    Icon(_isFavorite ? Icons.favorite : Icons.favorite_border),
                 color: _isFavorite ? Colors.red : Colors.white,
                 onPressed: () {
                   setState(() => _isFavorite = !_isFavorite);
@@ -73,10 +80,11 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
                 icon: const Icon(Icons.more_vert),
                 onSelected: (value) {},
                 itemBuilder: (context) => [
-                  const PopupMenuItem(value: 'edit', child: Text('Edit')),
-                  const PopupMenuItem(value: 'duplicate', child: Text('Duplicate')),
-                  const PopupMenuItem(value: 'print', child: Text('Print')),
-                  const PopupMenuItem(value: 'delete', child: Text('Delete')),
+                  PopupMenuItem(value: 'edit', child: Text(l10n.edit)),
+                  PopupMenuItem(
+                      value: 'duplicate', child: Text(l10n.duplicate)),
+                  PopupMenuItem(value: 'print', child: Text(l10n.print)),
+                  PopupMenuItem(value: 'delete', child: Text(l10n.delete)),
                 ],
               ),
             ],
@@ -97,22 +105,46 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
                           fontWeight: FontWeight.bold,
                         ),
                       ),
-                      Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 12,
-                          vertical: 6,
-                        ),
-                        decoration: BoxDecoration(
-                          color: colorScheme.primaryContainer,
-                          borderRadius: BorderRadius.circular(20),
-                        ),
-                        child: Text(
-                          widget.occasion,
-                          style: TextStyle(
-                            color: colorScheme.primary,
-                            fontWeight: FontWeight.bold,
+                      Row(
+                        children: [
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 12,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: colorScheme.primaryContainer,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              widget.occasion,
+                              style: TextStyle(
+                                color: colorScheme.primary,
+                                fontWeight: FontWeight.bold,
+                              ),
+                            ),
                           ),
-                        ),
+                          const SizedBox(width: 8),
+                          Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color: isReady
+                                  ? Colors.green.shade700
+                                  : Colors.orange.shade700,
+                              borderRadius: BorderRadius.circular(20),
+                            ),
+                            child: Text(
+                              isReady ? 'Ready' : 'Needs Review',
+                              style: const TextStyle(
+                                color: Colors.white,
+                                fontWeight: FontWeight.w700,
+                              ),
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -138,7 +170,8 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
                     ],
                   ),
                   const SizedBox(height: 24),
-                  _buildInfoSection('Flowers', [widget.flower, 'Baby Breath', 'Eucalyptus']),
+                  _buildInfoSection(
+                      'Flowers', [widget.flower, 'Baby Breath', 'Eucalyptus']),
                   const SizedBox(height: 16),
                   _buildInfoSection('Colors', [widget.color, 'Green']),
                   const SizedBox(height: 16),
@@ -154,7 +187,7 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
                         child: OutlinedButton.icon(
                           onPressed: () {},
                           icon: const Icon(Icons.edit),
-                          label: const Text('Edit'),
+                          label: Text(l10n.edit),
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 16),
                             shape: RoundedRectangleBorder(
@@ -168,7 +201,7 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
                         child: OutlinedButton.icon(
                           onPressed: () {},
                           icon: const Icon(Icons.content_copy),
-                          label: const Text('Duplicate'),
+                          label: Text(l10n.duplicate),
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 16),
                             shape: RoundedRectangleBorder(
@@ -182,7 +215,7 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
                         child: OutlinedButton.icon(
                           onPressed: () {},
                           icon: const Icon(Icons.print),
-                          label: const Text('Print'),
+                          label: Text(l10n.print),
                           style: OutlinedButton.styleFrom(
                             padding: const EdgeInsets.symmetric(vertical: 16),
                             shape: RoundedRectangleBorder(
@@ -240,7 +273,7 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
                     shape: BoxShape.circle,
                     color: index == _currentPhotoIndex
                         ? Colors.white
-                        : Colors.white.withOpacity(0.5),
+                        : Colors.white.withValues(alpha: 0.5),
                   ),
                 ),
               ),
@@ -281,6 +314,7 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
   }
 
   Widget _buildTagsSection() {
+    final l10n = AppLocalizations.of(context)!;
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -295,11 +329,11 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
         Wrap(
           spacing: 8,
           runSpacing: 8,
-          children: const [
-            Chip(label: Text('Wedding')),
-            Chip(label: Text('Premium')),
-            Chip(label: Text('Popular')),
-            Chip(label: Text('Seasonal')),
+          children: [
+            Chip(label: Text(l10n.wedding)),
+            Chip(label: Text(l10n.premium)),
+            Chip(label: Text(l10n.popular)),
+            Chip(label: Text(l10n.seasonal)),
           ],
         ),
       ],
@@ -369,4 +403,13 @@ class _DesignDetailScreenState extends State<DesignDetailScreen> {
       ],
     );
   }
+}
+
+String _normalizeStatus(String value) {
+  final normalized = value.trim().toLowerCase();
+  if (normalized == 'ready') return 'ready';
+  if (normalized == 'needs review') return 'needs_review';
+  if (normalized == 'needs_review') return 'needs_review';
+  if (normalized == 'draft') return 'needs_review';
+  return 'needs_review';
 }

@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/app_localizations.dart';
 import '../widgets/common_widgets.dart';
 
 class CustomerProfileScreen extends StatelessWidget {
@@ -23,18 +24,12 @@ class CustomerProfileScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final hasPendingPayment = pendingPayment != '₹0';
-    final textScale = MediaQuery.textScalerOf(context).scale(1);
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Customer Profile'),
-        actions: [
-          IconButton(
-            icon: const Icon(Icons.edit),
-            onPressed: () {},
-          ),
-        ],
+        title: Text(l10n.customerProfile),
       ),
       body: SafeArea(
         top: false,
@@ -82,7 +77,7 @@ class CustomerProfileScreen extends StatelessWidget {
                 children: [
                   Expanded(
                     child: _buildStatCard(
-                      label: 'Total Orders',
+                      label: l10n.totalOrders,
                       value: '$totalOrders',
                       icon: Icons.shopping_bag,
                       color: colorScheme.primary,
@@ -91,7 +86,7 @@ class CustomerProfileScreen extends StatelessWidget {
                   const SizedBox(width: 12),
                   Expanded(
                     child: _buildStatCard(
-                      label: 'Pending Payment',
+                      label: l10n.pendingPayment,
                       value: pendingPayment,
                       icon: Icons.account_balance_wallet,
                       color: hasPendingPayment ? Colors.red : Colors.green,
@@ -104,136 +99,20 @@ class CustomerProfileScreen extends StatelessWidget {
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    const Text(
-                      'Customer Information',
-                      style: TextStyle(
+                    Text(
+                      l10n.customerDetails,
+                      style: const TextStyle(
                         fontSize: 16,
                         fontWeight: FontWeight.bold,
                       ),
                     ),
                     const SizedBox(height: 16),
-                    _buildDetailRow(Icons.phone, 'Phone', phone),
+                    _buildDetailRow(Icons.phone, l10n.phoneNumber, phone),
                     const SizedBox(height: 12),
-                    _buildDetailRow(Icons.cake, 'Birthday', birthday),
+                    _buildDetailRow(Icons.cake, l10n.birthdayMonth, birthday),
                     const SizedBox(height: 12),
                     _buildDetailRow(
-                        Icons.shopping_bag, 'Last Order', lastOrder),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Quick Actions',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    LayoutBuilder(
-                      builder: (context, constraints) {
-                        final isCompact =
-                            constraints.maxWidth < 340 || textScale > 1.15;
-
-                        if (isCompact) {
-                          return Column(
-                            children: [
-                              SizedBox(
-                                width: double.infinity,
-                                child: OutlinedButton.icon(
-                                  onPressed: () {},
-                                  icon: const Icon(Icons.phone),
-                                  label: const Text('Call'),
-                                  style: OutlinedButton.styleFrom(
-                                    minimumSize: const Size.fromHeight(48),
-                                    shape: RoundedRectangleBorder(
-                                      borderRadius: BorderRadius.circular(12),
-                                    ),
-                                  ),
-                                ),
-                              ),
-                              const SizedBox(height: 8),
-                              SizedBox(
-                                width: double.infinity,
-                                child: WhatsAppButton(
-                                  onTap: () {},
-                                ),
-                              ),
-                            ],
-                          );
-                        }
-
-                        return Row(
-                          children: [
-                            Expanded(
-                              child: OutlinedButton.icon(
-                                onPressed: () {},
-                                icon: const Icon(Icons.phone),
-                                label: const Text('Call'),
-                                style: OutlinedButton.styleFrom(
-                                  minimumSize: const Size.fromHeight(48),
-                                  shape: RoundedRectangleBorder(
-                                    borderRadius: BorderRadius.circular(12),
-                                  ),
-                                ),
-                              ),
-                            ),
-                            const SizedBox(width: 12),
-                            Expanded(
-                              child: WhatsAppButton(
-                                onTap: () {},
-                              ),
-                            ),
-                          ],
-                        );
-                      },
-                    ),
-                    if (hasPendingPayment) ...[
-                      const SizedBox(height: 12),
-                      SizedBox(
-                        width: double.infinity,
-                        child: ElevatedButton.icon(
-                          onPressed: () {},
-                          icon: const Icon(Icons.currency_rupee),
-                          label: const Text('Record Payment'),
-                          style: ElevatedButton.styleFrom(
-                            padding: const EdgeInsets.symmetric(vertical: 12),
-                            backgroundColor: Colors.orange,
-                            shape: RoundedRectangleBorder(
-                              borderRadius: BorderRadius.circular(12),
-                            ),
-                          ),
-                        ),
-                      ),
-                    ],
-                  ],
-                ),
-              ),
-              const SizedBox(height: 16),
-              AppCard(
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    const Text(
-                      'Recent Orders',
-                      style: TextStyle(
-                        fontSize: 16,
-                        fontWeight: FontWeight.bold,
-                      ),
-                    ),
-                    const SizedBox(height: 16),
-                    _buildOrderItem(
-                        '#ORD-001', 'Wedding Bouquet', '₹2,500', '2 days ago'),
-                    const SizedBox(height: 12),
-                    _buildOrderItem(
-                        '#ORD-005', 'Birthday Special', '₹850', '1 week ago'),
-                    const SizedBox(height: 12),
-                    _buildOrderItem('#ORD-008', 'Anniversary Roses', '₹1,800',
-                        '2 weeks ago'),
+                        Icons.shopping_bag, l10n.lastOrder, lastOrder),
                   ],
                 ),
               ),
@@ -242,7 +121,7 @@ class CustomerProfileScreen extends StatelessWidget {
                 width: double.infinity,
                 child: ElevatedButton(
                   onPressed: () {
-                    Navigator.pop(context);
+                    Navigator.pushNamed(context, '/walkin-sales');
                   },
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 16),
@@ -251,9 +130,10 @@ class CustomerProfileScreen extends StatelessWidget {
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: const Text(
-                    'Create New Order',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  child: Text(
+                    l10n.newOrder,
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                 ),
               ),
@@ -331,52 +211,6 @@ class CustomerProfileScreen extends StatelessWidget {
               ),
             ],
           ),
-        ),
-      ],
-    );
-  }
-
-  Widget _buildOrderItem(String id, String item, String amount, String date) {
-    return Row(
-      mainAxisAlignment: MainAxisAlignment.spaceBetween,
-      children: [
-        Expanded(
-          child: Column(
-            crossAxisAlignment: CrossAxisAlignment.start,
-            children: [
-              Text(
-                id,
-                style: TextStyle(
-                  color: Colors.grey.shade600,
-                  fontSize: 12,
-                ),
-              ),
-              Text(
-                item,
-                style: const TextStyle(
-                  fontWeight: FontWeight.w500,
-                ),
-              ),
-            ],
-          ),
-        ),
-        Column(
-          crossAxisAlignment: CrossAxisAlignment.end,
-          children: [
-            Text(
-              amount,
-              style: const TextStyle(
-                fontWeight: FontWeight.bold,
-              ),
-            ),
-            Text(
-              date,
-              style: TextStyle(
-                color: Colors.grey.shade600,
-                fontSize: 11,
-              ),
-            ),
-          ],
         ),
       ],
     );

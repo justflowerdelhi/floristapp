@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/app_localizations.dart';
 import '../widgets/common_widgets.dart';
 
 class RemindersScreen extends StatelessWidget {
@@ -8,10 +9,11 @@ class RemindersScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Reminders'),
+        title: Text(l10n.reminders),
       ),
       body: SafeArea(
         top: false,
@@ -21,7 +23,7 @@ class RemindersScreen extends StatelessWidget {
             _buildReminderSection(
               context,
               colorScheme,
-              '🎂 Today\'s Birthdays',
+              l10n.todaysBirthdays,
               [
                 {
                   'name': 'Priya Sharma',
@@ -40,7 +42,7 @@ class RemindersScreen extends StatelessWidget {
             _buildReminderSection(
               context,
               colorScheme,
-              '💕 Today\'s Anniversaries',
+              l10n.todaysAnniversaries,
               [
                 {
                   'name': 'Ankit & Sneha Verma',
@@ -54,7 +56,7 @@ class RemindersScreen extends StatelessWidget {
             _buildReminderSection(
               context,
               colorScheme,
-              '💰 Payment Follow-up',
+              l10n.paymentFollowup,
               [
                 {
                   'name': 'Vikram Patel',
@@ -73,7 +75,7 @@ class RemindersScreen extends StatelessWidget {
             _buildReminderSection(
               context,
               colorScheme,
-              '🎉 Festival Reminders',
+              l10n.festivalReminders,
               [
                 {
                   'name': 'Diwali',
@@ -94,7 +96,7 @@ class RemindersScreen extends StatelessWidget {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () {},
         icon: const Icon(Icons.add),
-        label: const Text('Add Reminder'),
+        label: Text(l10n.addReminder),
       ),
     );
   }
@@ -107,6 +109,7 @@ class RemindersScreen extends StatelessWidget {
     Color sectionColor,
   ) {
     final textScale = MediaQuery.textScalerOf(context).scale(1);
+    final l10n = AppLocalizations.of(context)!;
 
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
@@ -182,7 +185,7 @@ class RemindersScreen extends StatelessWidget {
                                 child: OutlinedButton.icon(
                                   onPressed: () {},
                                   icon: const Icon(Icons.phone, size: 18),
-                                  label: const Text('Call'),
+                                  label: Text(l10n.call),
                                   style: OutlinedButton.styleFrom(
                                     minimumSize: const Size.fromHeight(48),
                                     shape: RoundedRectangleBorder(
@@ -198,7 +201,7 @@ class RemindersScreen extends StatelessWidget {
                                   onPressed: () {},
                                   icon:
                                       const Icon(Icons.shopping_cart, size: 18),
-                                  label: const Text('New Order'),
+                                  label: Text(l10n.newOrder),
                                   style: ElevatedButton.styleFrom(
                                     minimumSize: const Size.fromHeight(48),
                                     backgroundColor: sectionColor,
@@ -218,7 +221,7 @@ class RemindersScreen extends StatelessWidget {
                               child: OutlinedButton.icon(
                                 onPressed: () {},
                                 icon: const Icon(Icons.phone, size: 18),
-                                label: const Text('Call'),
+                                label: Text(l10n.call),
                                 style: OutlinedButton.styleFrom(
                                   minimumSize: const Size.fromHeight(48),
                                   shape: RoundedRectangleBorder(
@@ -232,7 +235,7 @@ class RemindersScreen extends StatelessWidget {
                               child: ElevatedButton.icon(
                                 onPressed: () {},
                                 icon: const Icon(Icons.shopping_cart, size: 18),
-                                label: const Text('New Order'),
+                                label: Text(l10n.newOrder),
                                 style: ElevatedButton.styleFrom(
                                   minimumSize: const Size.fromHeight(48),
                                   backgroundColor: sectionColor,

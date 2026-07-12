@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../data/repositories/product_repository.dart';
 import '../l10n/app_localizations.dart';
 import '../widgets/common_widgets.dart';
 
@@ -12,39 +13,83 @@ class BarcodeScreen extends StatefulWidget {
 class _BarcodeScreenState extends State<BarcodeScreen> {
   final TextEditingController _searchController = TextEditingController();
   String _selectedBarcodeType = 'manufacturer';
+  final ProductRepository _productRepository = ProductRepository();
+  bool _isLoading = true;
+  String? _error;
 
-  final List<_BarcodeProduct> _products = [
-    _BarcodeProduct(
-      id: '1',
-      name: 'Red Roses',
-      barcode: '8901234567890',
-      barcodeType: 'manufacturer',
-    ),
-    _BarcodeProduct(
-      id: '2',
-      name: 'White Lilies',
-      barcode: '8901234567891',
-      barcodeType: 'manufacturer',
-    ),
-    _BarcodeProduct(
-      id: '3',
-      name: 'Vase - Glass',
-      barcode: 'FLR001',
-      barcodeType: 'florist',
-    ),
-    _BarcodeProduct(
-      id: '4',
-      name: 'Ribbon - Red',
-      barcode: 'FLR002',
-      barcodeType: 'florist',
-    ),
-  ];
+  List<_BarcodeProduct> _products = [];
+
+  @override
+  void initState() {
+    super.initState();
+    _loadProducts();
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
+
+  Future<void> _loadProducts() async {
+    setState(() {
+      _isLoading = true;
+      _error = null;
+    });
+
+    try {
+      final records =
+          await _productRepository.listActiveProductsWithInventory();
+      if (!mounted) return;
+
+      setState(() {
+        _products = records.expand((record) {
+          final values = <_BarcodeProduct>[];
+          final manufacturer = record.manufacturerBarcode.trim();
+          final florist = record.florapriseBarcode.trim();
+
+          if (manufacturer.isNotEmpty) {
+            values.add(
+              _BarcodeProduct(
+                id: '${record.id}',
+                name: record.name,
+                barcode: manufacturer,
+                barcodeType: 'manufacturer',
+              ),
+            );
+          }
+
+          if (florist.isNotEmpty) {
+            values.add(
+              _BarcodeProduct(
+                id: '${record.id}',
+                name: record.name,
+                barcode: florist,
+                barcodeType: 'florist',
+              ),
+            );
+          }
+
+          return values;
+        }).toList();
+        _isLoading = false;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() {
+        _error = e.toString();
+        _isLoading = false;
+      });
+    }
+  }
 
   List<_BarcodeProduct> get _filteredProducts {
     return _products
         .where((p) => p.barcodeType == _selectedBarcodeType)
         .where((p) =>
-            p.name.toLowerCase().contains(_searchController.text.toLowerCase()) ||
+            p.name
+                .toLowerCase()
+                .contains(_searchController.text.toLowerCase()) ||
             p.barcode.contains(_searchController.text))
         .toList();
   }
@@ -58,6 +103,12 @@ class _BarcodeScreenState extends State<BarcodeScreen> {
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.barcodeTitle),
+        actions: [
+          IconButton(
+            icon: const Icon(Icons.refresh),
+            onPressed: _loadProducts,
+          ),
+        ],
       ),
       body: SafeArea(
         top: false,
@@ -95,7 +146,7 @@ class _BarcodeScreenState extends State<BarcodeScreen> {
                     child: ElevatedButton.icon(
                       onPressed: () {
                         ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Scan barcode coming soon')),
+                          SnackBar(content: Text(l10n.scanBarcodeComingSoon)),
                         );
                       },
                       icon: const Icon(Icons.qr_code_scanner),
@@ -147,15 +198,7 @@ class _BarcodeScreenState extends State<BarcodeScreen> {
             const SizedBox(height: 16),
             // Barcode List
             Expanded(
-              child: ListView.separated(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + bottomInset),
-                itemCount: _filteredProducts.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  final product = _filteredProducts[index];
-                  return _buildBarcodeCard(product, colorScheme, l10n);
-                },
-              ),
+              child: _buildContent(l10n, colorScheme, bottomInset),
             ),
           ],
         ),
@@ -163,7 +206,56 @@ class _BarcodeScreenState extends State<BarcodeScreen> {
     );
   }
 
-  Widget _buildBarcodeTypeOption(String label, String type, ColorScheme colorScheme) {
+  Widget _buildContent(
+    AppLocalizations l10n,
+    ColorScheme colorScheme,
+    double bottomInset,
+  ) {
+    if (_isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (_error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                l10n.pleaseTryAgain,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: _loadProducts,
+                child: Text(l10n.retry),
+              ),
+            ],
+          ),
+        ),
+      );
+    }
+
+    if (_filteredProducts.isEmpty) {
+      return Center(
+        child: Text(l10n.noProductsFound),
+      );
+    }
+
+    return ListView.separated(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + bottomInset),
+      itemCount: _filteredProducts.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        final product = _filteredProducts[index];
+        return _buildBarcodeCard(product, colorScheme, l10n);
+      },
+    );
+  }
+
+  Widget _buildBarcodeTypeOption(
+      String label, String type, ColorScheme colorScheme) {
     final isSelected = _selectedBarcodeType == type;
     return GestureDetector(
       onTap: () => setState(() => _selectedBarcodeType = type),
@@ -187,7 +279,8 @@ class _BarcodeScreenState extends State<BarcodeScreen> {
     );
   }
 
-  Widget _buildBarcodeCard(_BarcodeProduct product, ColorScheme colorScheme, AppLocalizations l10n) {
+  Widget _buildBarcodeCard(
+      _BarcodeProduct product, ColorScheme colorScheme, AppLocalizations l10n) {
     return AppCard(
       onTap: () => _showBarcodePreview(product),
       child: Row(
@@ -243,7 +336,7 @@ class _BarcodeScreenState extends State<BarcodeScreen> {
             icon: const Icon(Icons.print),
             onPressed: () {
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Print barcode')),
+                SnackBar(content: Text(l10n.printBarcode)),
               );
             },
           ),
@@ -283,7 +376,7 @@ class _BarcodeScreenState extends State<BarcodeScreen> {
               ),
               child: Column(
                 children: [
-                  Icon(
+                  const Icon(
                     Icons.qr_code_2,
                     size: 120,
                     color: Colors.black,
@@ -326,7 +419,7 @@ class _BarcodeScreenState extends State<BarcodeScreen> {
                     onPressed: () {
                       Navigator.pop(context);
                       ScaffoldMessenger.of(context).showSnackBar(
-                        const SnackBar(content: Text('Print barcode')),
+                        SnackBar(content: Text(l10n.printBarcode)),
                       );
                     },
                     icon: const Icon(Icons.print),
@@ -352,23 +445,23 @@ class _BarcodeScreenState extends State<BarcodeScreen> {
       context: context,
       builder: (context) => AlertDialog(
         title: Text(l10n.generateBarcodeBtn),
-        content: const Column(
+        content: Column(
           mainAxisSize: MainAxisSize.min,
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
-            Text('Generate a new florist barcode for a product'),
-            SizedBox(height: 16),
+            Text(l10n.generateNewFloristBarcode),
+            const SizedBox(height: 16),
             TextField(
               decoration: InputDecoration(
-                labelText: 'Product Name',
-                border: OutlineInputBorder(),
+                labelText: l10n.productName,
+                border: const OutlineInputBorder(),
               ),
             ),
-            SizedBox(height: 12),
+            const SizedBox(height: 12),
             TextField(
               decoration: InputDecoration(
-                labelText: 'Product ID (Optional)',
-                border: OutlineInputBorder(),
+                labelText: l10n.productIdOptional,
+                border: const OutlineInputBorder(),
               ),
             ),
           ],
@@ -382,7 +475,7 @@ class _BarcodeScreenState extends State<BarcodeScreen> {
             onPressed: () {
               Navigator.pop(context);
               ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Barcode generated')),
+                SnackBar(content: Text(l10n.barcodeGenerated)),
               );
             },
             child: Text(l10n.generateBarcodeBtn),

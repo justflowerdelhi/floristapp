@@ -1,85 +1,50 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+import '../l10n/app_localizations.dart';
+import '../providers/customer_provider.dart';
 import '../widgets/common_widgets.dart';
 import 'customer_profile_screen.dart';
 
-class CustomersScreen extends StatelessWidget {
+class CustomersScreen extends StatefulWidget {
   const CustomersScreen({super.key});
 
-  static const List<_CustomerItem> _customers = [
-    _CustomerItem(
-      name: 'Priya Sharma',
-      phone: '+91 98765 43210',
-      lastOrder: 'Wedding Bouquet - 2 days ago',
-      birthday: '15 Aug',
-      pendingPayment: '₹0',
-      totalOrders: 12,
-    ),
-    _CustomerItem(
-      name: 'Ankit Verma',
-      phone: '+91 87654 32109',
-      lastOrder: 'Birthday Special - Today',
-      birthday: '22 Sep',
-      pendingPayment: '₹850',
-      totalOrders: 5,
-    ),
-    _CustomerItem(
-      name: 'Sneha Gupta',
-      phone: '+91 76543 21098',
-      lastOrder: 'Sympathy Wreath - 5 days ago',
-      birthday: '03 Mar',
-      pendingPayment: '₹0',
-      totalOrders: 8,
-    ),
-    _CustomerItem(
-      name: 'Rahul Singh',
-      phone: '+91 65432 10987',
-      lastOrder: 'Anniversary Roses - 1 week ago',
-      birthday: '14 Feb',
-      pendingPayment: '₹1,200',
-      totalOrders: 15,
-    ),
-    _CustomerItem(
-      name: 'Pooja Mehta',
-      phone: '+91 54321 09876',
-      lastOrder: 'Bridal Bouquet - 3 days ago',
-      birthday: '08 Dec',
-      pendingPayment: '₹0',
-      totalOrders: 20,
-    ),
-    _CustomerItem(
-      name: 'Amit Kumar',
-      phone: '+91 43210 98765',
-      lastOrder: 'Get Well Soon - Yesterday',
-      birthday: '01 Jan',
-      pendingPayment: '₹650',
-      totalOrders: 3,
-    ),
-    _CustomerItem(
-      name: 'Neha Sharma',
-      phone: '+91 32109 87654',
-      lastOrder: 'Valentine Special - 2 weeks ago',
-      birthday: '14 Feb',
-      pendingPayment: '₹0',
-      totalOrders: 7,
-    ),
-    _CustomerItem(
-      name: 'Vikram Patel',
-      phone: '+91 21098 76543',
-      lastOrder: 'Corporate Event - 1 month ago',
-      birthday: '26 Jan',
-      pendingPayment: '₹5,800',
-      totalOrders: 25,
-    ),
-  ];
+  @override
+  State<CustomersScreen> createState() => _CustomersScreenState();
+}
+
+class _CustomersScreenState extends State<CustomersScreen> {
+  final TextEditingController _searchController = TextEditingController();
+
+  bool _isValidPhone(String value) {
+    final digits = value.replaceAll(RegExp(r'[^0-9]'), '');
+    return digits.length >= 10;
+  }
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        context.read<CustomerProvider>().loadCustomers();
+      }
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Customers'),
+        title: Text(l10n.customers),
       ),
       body: SafeArea(
         top: false,
@@ -93,8 +58,14 @@ class CustomersScreen extends StatelessWidget {
                     child: SizedBox(
                       height: 64,
                       child: TextField(
+                        controller: _searchController,
+                        onChanged: (value) {
+                          context
+                              .read<CustomerProvider>()
+                              .setSearchQuery(value);
+                        },
                         decoration: InputDecoration(
-                          hintText: 'Search by customer ID, name, phone...',
+                          hintText: l10n.searchByCustomerIdNamePhone,
                           prefixIcon: const Icon(Icons.search_rounded),
                           suffixIcon: const Icon(Icons.mic_none_rounded),
                           filled: true,
@@ -115,7 +86,7 @@ class CustomersScreen extends StatelessWidget {
                     child: FilledButton.tonalIcon(
                       onPressed: () => _showFilterSheet(context),
                       icon: const Icon(Icons.tune_rounded),
-                      label: const Text('Filter'),
+                      label: Text(l10n.filter),
                       style: FilledButton.styleFrom(
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -127,165 +98,243 @@ class CustomersScreen extends StatelessWidget {
               ),
             ),
             Expanded(
-              child: ListView.separated(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, 96 + bottomInset),
-                itemCount: _customers.length,
-                separatorBuilder: (context, index) =>
-                    const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  final customer = _customers[index];
-                  final hasPendingPayment = customer.pendingPayment != '₹0';
+              child: Consumer<CustomerProvider>(
+                builder: (context, provider, child) {
+                  if (provider.isLoading) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
 
-                  return GestureDetector(
-                    onLongPress: () => _showCustomerActions(context),
-                    child: AppCard(
-                      onTap: () {
-                        Navigator.push(
-                          context,
-                          MaterialPageRoute(
-                            builder: (context) => CustomerProfileScreen(
-                              name: customer.name,
-                              phone: customer.phone,
-                              lastOrder: customer.lastOrder,
-                              birthday: customer.birthday,
-                              pendingPayment: customer.pendingPayment,
-                              totalOrders: customer.totalOrders,
-                            ),
-                          ),
-                        );
-                      },
-                      child: Row(
+                  if (provider.error != null) {
+                    return Center(
+                      child: Column(
+                        mainAxisAlignment: MainAxisAlignment.center,
                         children: [
-                          CircleAvatar(
-                            radius: 28,
-                            backgroundColor: colorScheme.primaryContainer,
-                            child: Text(
-                              customer.name[0],
-                              style: TextStyle(
-                                color: colorScheme.primary,
-                                fontWeight: FontWeight.bold,
-                                fontSize: 24,
-                              ),
-                            ),
+                          Text(provider.error!),
+                          const SizedBox(height: 16),
+                          ElevatedButton(
+                            onPressed: () => provider.refresh(),
+                            child: Text(l10n.retry),
                           ),
-                          const SizedBox(width: 16),
-                          Expanded(
-                            child: Column(
-                              crossAxisAlignment: CrossAxisAlignment.start,
-                              children: [
-                                Row(
-                                  children: [
-                                    Expanded(
-                                      child: Text(
-                                        customer.name,
-                                        style: const TextStyle(
-                                          fontWeight: FontWeight.bold,
-                                          fontSize: 16,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 8,
-                                        vertical: 2,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color: colorScheme.primaryContainer,
-                                        borderRadius: BorderRadius.circular(8),
-                                      ),
-                                      child: Text(
-                                        'C-${(index + 1).toString().padLeft(3, '0')}',
-                                        style: TextStyle(
-                                          color: colorScheme.primary,
-                                          fontSize: 10,
-                                          fontWeight: FontWeight.w700,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
+                        ],
+                      ),
+                    );
+                  }
+
+                  if (provider.customers.isEmpty) {
+                    return ListView(
+                      padding:
+                          EdgeInsets.fromLTRB(16, 16, 16, 96 + bottomInset),
+                      children: [
+                        AppCard(
+                          child: Column(
+                            children: [
+                              Icon(
+                                Icons.person_search,
+                                size: 64,
+                                color: Colors.grey.shade400,
+                              ),
+                              const SizedBox(height: 16),
+                              Text(
+                                l10n.noCustomersFound,
+                                style: TextStyle(
+                                  color: Colors.grey.shade600,
+                                  fontSize: 16,
                                 ),
-                                const SizedBox(height: 4),
-                                Row(
-                                  children: [
-                                    Icon(
-                                      Icons.phone,
-                                      size: 14,
-                                      color: Colors.grey.shade600,
-                                    ),
-                                    const SizedBox(width: 4),
-                                    Expanded(
-                                      child: Text(
-                                        customer.phone,
-                                        style: TextStyle(
-                                          color: Colors.grey.shade600,
-                                          fontSize: 13,
-                                        ),
-                                        maxLines: 1,
-                                        overflow: TextOverflow.ellipsis,
-                                      ),
-                                    ),
-                                  ],
+                              ),
+                            ],
+                          ),
+                        ),
+                      ],
+                    );
+                  }
+
+                  return ListView.separated(
+                    padding: EdgeInsets.fromLTRB(16, 0, 16, 96 + bottomInset),
+                    itemCount: provider.customers.length,
+                    separatorBuilder: (context, index) =>
+                        const SizedBox(height: 12),
+                    itemBuilder: (context, index) {
+                      final customer = provider.customers[index];
+                      final hasPendingPayment =
+                          customer['pendingPayment'] != '₹0';
+
+                      return GestureDetector(
+                        onLongPress: () =>
+                            _showCustomerActions(context, customer),
+                        child: AppCard(
+                          onTap: () {
+                            Navigator.push(
+                              context,
+                              MaterialPageRoute(
+                                builder: (context) => CustomerProfileScreen(
+                                  name: customer['name'] as String,
+                                  phone: customer['phone'] as String,
+                                  lastOrder: customer['lastOrder'] as String,
+                                  birthday: customer['birthday'] as String,
+                                  pendingPayment:
+                                      customer['pendingPayment'] as String,
+                                  totalOrders: customer['totalOrders'] as int,
                                 ),
-                                const SizedBox(height: 6),
-                                Wrap(
-                                  spacing: 12,
-                                  runSpacing: 4,
-                                  crossAxisAlignment: WrapCrossAlignment.center,
+                              ),
+                            );
+                          },
+                          child: Row(
+                            children: [
+                              CircleAvatar(
+                                radius: 28,
+                                backgroundColor: colorScheme.primaryContainer,
+                                child: Text(
+                                  (customer['name'] as String)[0],
+                                  style: TextStyle(
+                                    color: colorScheme.primary,
+                                    fontWeight: FontWeight.bold,
+                                    fontSize: 24,
+                                  ),
+                                ),
+                              ),
+                              const SizedBox(width: 16),
+                              Expanded(
+                                child: Column(
+                                  crossAxisAlignment: CrossAxisAlignment.start,
                                   children: [
                                     Row(
-                                      mainAxisSize: MainAxisSize.min,
                                       children: [
-                                        const Icon(
-                                          Icons.cake,
-                                          size: 14,
-                                          color: Colors.pink,
+                                        Expanded(
+                                          child: Text(
+                                            customer['name'] as String,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 16,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
                                         ),
-                                        const SizedBox(width: 4),
-                                        Text(
-                                          customer.birthday,
-                                          style: TextStyle(
-                                            color: Colors.grey.shade600,
-                                            fontSize: 12,
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 8,
+                                            vertical: 2,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color: colorScheme.primaryContainer,
+                                            borderRadius:
+                                                BorderRadius.circular(8),
+                                          ),
+                                          child: Text(
+                                            'C-${(customer['id'] as int).toString().padLeft(3, '0')}',
+                                            style: TextStyle(
+                                              color: colorScheme.primary,
+                                              fontSize: 10,
+                                              fontWeight: FontWeight.w700,
+                                            ),
                                           ),
                                         ),
                                       ],
                                     ),
-                                    if (hasPendingPayment)
-                                      Container(
-                                        padding: const EdgeInsets.symmetric(
-                                          horizontal: 8,
-                                          vertical: 2,
+                                    const SizedBox(height: 4),
+                                    Row(
+                                      children: [
+                                        Icon(
+                                          Icons.phone,
+                                          size: 14,
+                                          color: Colors.grey.shade600,
                                         ),
-                                        decoration: BoxDecoration(
-                                          color: Colors.red.shade100,
-                                          borderRadius:
-                                              BorderRadius.circular(8),
-                                        ),
-                                        child: Text(
-                                          'Pending: ${customer.pendingPayment}',
-                                          style: TextStyle(
-                                            color: Colors.red.shade700,
-                                            fontSize: 10,
-                                            fontWeight: FontWeight.bold,
+                                        const SizedBox(width: 4),
+                                        Expanded(
+                                          child: Text(
+                                            customer['phone'] as String,
+                                            style: TextStyle(
+                                              color: Colors.grey.shade600,
+                                              fontSize: 13,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
                                           ),
                                         ),
-                                      ),
+                                      ],
+                                    ),
+                                    const SizedBox(height: 6),
+                                    Wrap(
+                                      spacing: 12,
+                                      runSpacing: 4,
+                                      crossAxisAlignment:
+                                          WrapCrossAlignment.center,
+                                      children: [
+                                        Row(
+                                          mainAxisSize: MainAxisSize.min,
+                                          children: [
+                                            const Icon(
+                                              Icons.cake,
+                                              size: 14,
+                                              color: Colors.pink,
+                                            ),
+                                            const SizedBox(width: 4),
+                                            Text(
+                                              customer['birthday'] as String,
+                                              style: TextStyle(
+                                                color: Colors.grey.shade600,
+                                                fontSize: 12,
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                        if (hasPendingPayment)
+                                          Container(
+                                            padding: const EdgeInsets.symmetric(
+                                              horizontal: 8,
+                                              vertical: 2,
+                                            ),
+                                            decoration: BoxDecoration(
+                                              color: Colors.red.shade100,
+                                              borderRadius:
+                                                  BorderRadius.circular(8),
+                                            ),
+                                            child: Text(
+                                              '${l10n.pendingPayment}: ${customer['pendingPayment']}',
+                                              style: TextStyle(
+                                                color: Colors.red.shade700,
+                                                fontSize: 10,
+                                                fontWeight: FontWeight.bold,
+                                              ),
+                                            ),
+                                          ),
+                                      ],
+                                    ),
                                   ],
                                 ),
-                              ],
-                            ),
+                              ),
+                              const SizedBox(width: 4),
+                              PopupMenuButton<String>(
+                                icon: Icon(
+                                  Icons.more_vert,
+                                  color: Colors.grey.shade500,
+                                ),
+                                onSelected: (value) {
+                                  if (value == 'edit') {
+                                    _showEditCustomerDialog(context, customer);
+                                    return;
+                                  }
+                                  if (value == 'delete') {
+                                    _showDeleteConfirmDialog(context, customer);
+                                  }
+                                },
+                                itemBuilder: (context) => [
+                                  PopupMenuItem(
+                                    value: 'edit',
+                                    child: Text(l10n.editCustomer),
+                                  ),
+                                  PopupMenuItem(
+                                    value: 'delete',
+                                    child: Text(l10n.deleteCustomer),
+                                  ),
+                                ],
+                              ),
+                            ],
                           ),
-                          const SizedBox(width: 8),
-                          Icon(
-                            Icons.chevron_right,
-                            color: Colors.grey.shade400,
-                          ),
-                        ],
-                      ),
-                    ),
+                        ),
+                      );
+                    },
                   );
                 },
               ),
@@ -294,61 +343,115 @@ class CustomersScreen extends StatelessWidget {
         ),
       ),
       floatingActionButton: FloatingActionButton.extended(
-        onPressed: () {},
+        onPressed: () => _showAddCustomerDialog(context),
         icon: const Icon(Icons.person_add),
-        label: const Text('Add Customer'),
+        label: Text(l10n.addCustomer),
       ),
     );
   }
 
   void _showFilterSheet(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     showModalBottomSheet(
       context: context,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Filter Customers',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+      builder: (context) => Consumer<CustomerProvider>(
+        builder: (context, provider, child) {
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.filterCustomers,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
+                const SizedBox(height: 16),
+                _buildFilterTile(
+                  l10n,
+                  l10n.pendingPayment,
+                  provider.pendingPaymentFilter,
+                  (value) => provider.setPendingPaymentFilter(value),
+                  ['all', 'yes', 'no'],
+                ),
+                _buildFilterTile(
+                  l10n,
+                  l10n.totalOrders,
+                  provider.totalOrdersFilter,
+                  (value) => provider.setTotalOrdersFilter(value),
+                  ['all', '1-5', '5-10', '10+'],
+                ),
+                const SizedBox(height: 8),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton(
+                        onPressed: () {
+                          provider.clearFilters();
+                          Navigator.pop(context);
+                        },
+                        child: Text(l10n.clearFilters),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: FilledButton(
+                        onPressed: () => Navigator.pop(context),
+                        child: Text(l10n.applyFilters),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
-            _buildFilterTile('Birthday Month', 'Jan - Dec'),
-            _buildFilterTile('Pending Payment', 'Yes / No'),
-            _buildFilterTile('Total Orders', '1-5, 5-10, 10+'),
-            _buildFilterTile('Recent Activity', 'Today, This Week, This Month'),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Apply Filters'),
-              ),
-            ),
-          ],
-        ),
+          );
+        },
       ),
     );
   }
 
-  Widget _buildFilterTile(String title, String subtitle) {
-    return ListTile(
-      dense: true,
-      contentPadding: EdgeInsets.zero,
-      title: Text(title),
-      subtitle: Text(subtitle),
-      trailing: const Icon(Icons.chevron_right_rounded),
-      onTap: () {},
+  Widget _buildFilterTile(
+    AppLocalizations l10n,
+    String title,
+    String selectedValue,
+    Function(String) onSelected,
+    List<String> options,
+  ) {
+    return Column(
+      crossAxisAlignment: CrossAxisAlignment.start,
+      children: [
+        Text(title, style: const TextStyle(fontWeight: FontWeight.w500)),
+        const SizedBox(height: 8),
+        Wrap(
+          spacing: 8,
+          children: options.map((option) {
+            final isSelected = selectedValue == option;
+            final label = switch (option) {
+              'all' => l10n.allDesigns,
+              'yes' => l10n.yes,
+              'no' => l10n.no,
+              _ => option,
+            };
+            return FilterChip(
+              label: Text(label),
+              selected: isSelected,
+              onSelected: (_) => onSelected(option),
+              selectedColor: Theme.of(context).colorScheme.primaryContainer,
+            );
+          }).toList(),
+        ),
+        const SizedBox(height: 16),
+      ],
     );
   }
 
-  void _showCustomerActions(BuildContext context) {
+  void _showCustomerActions(
+      BuildContext context, Map<String, dynamic> customer) {
+    final l10n = AppLocalizations.of(context)!;
     showModalBottomSheet(
       context: context,
       useSafeArea: true,
@@ -360,45 +463,230 @@ class CustomersScreen extends StatelessWidget {
           children: [
             ListTile(
               leading: const Icon(Icons.edit_rounded),
-              title: const Text('Edit Customer'),
-              onTap: () => Navigator.pop(context),
-            ),
-            ListTile(
-              leading: const Icon(Icons.content_copy_rounded),
-              title: const Text('Duplicate'),
-              onTap: () => Navigator.pop(context),
-            ),
-            ListTile(
-              leading: const Icon(Icons.share_rounded),
-              title: const Text('Share'),
-              onTap: () => Navigator.pop(context),
+              title: Text(l10n.editCustomer),
+              onTap: () {
+                Navigator.pop(context);
+                _showEditCustomerDialog(context, customer);
+              },
             ),
             ListTile(
               leading: const Icon(Icons.delete_rounded),
-              title: const Text('Delete'),
-              onTap: () => Navigator.pop(context),
+              title: Text(l10n.delete),
+              onTap: () {
+                Navigator.pop(context);
+                _showDeleteConfirmDialog(context, customer);
+              },
             ),
           ],
         ),
       ),
     );
   }
-}
 
-class _CustomerItem {
-  final String name;
-  final String phone;
-  final String lastOrder;
-  final String birthday;
-  final String pendingPayment;
-  final int totalOrders;
+  void _showAddCustomerDialog(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
+    final phoneController = TextEditingController();
+    final nameController = TextEditingController();
 
-  const _CustomerItem({
-    required this.name,
-    required this.phone,
-    required this.lastOrder,
-    required this.birthday,
-    required this.pendingPayment,
-    required this.totalOrders,
-  });
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.addCustomer),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: phoneController,
+              decoration: InputDecoration(
+                labelText: l10n.phoneNumber,
+                hintText: '+91 98765 43210',
+              ),
+              keyboardType: TextInputType.phone,
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: nameController,
+              decoration: InputDecoration(
+                labelText: l10n.name,
+                hintText: l10n.customerName,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final phone = phoneController.text.trim();
+              final name = nameController.text.trim();
+
+              if (phone.isEmpty || name.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(l10n.pleaseFillAllFields)),
+                );
+                return;
+              }
+
+              if (!_isValidPhone(phone)) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(l10n.pleaseEnterValidPhone)),
+                );
+                return;
+              }
+
+              final success =
+                  await context.read<CustomerProvider>().addCustomer(
+                        phone: phone,
+                        name: name,
+                      );
+
+              if (context.mounted) {
+                Navigator.pop(context);
+                if (success) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(l10n.customerAddedSuccessfully)),
+                  );
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(l10n.failedToAddCustomer)),
+                  );
+                }
+              }
+            },
+            child: Text(l10n.save),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showEditCustomerDialog(
+      BuildContext context, Map<String, dynamic> customer) {
+    final l10n = AppLocalizations.of(context)!;
+    final phoneController =
+        TextEditingController(text: customer['phone'] as String);
+    final nameController =
+        TextEditingController(text: customer['name'] as String);
+
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.editCustomer),
+        content: Column(
+          mainAxisSize: MainAxisSize.min,
+          children: [
+            TextField(
+              controller: phoneController,
+              decoration: InputDecoration(
+                labelText: l10n.phoneNumber,
+                hintText: '+91 98765 43210',
+              ),
+              keyboardType: TextInputType.phone,
+            ),
+            const SizedBox(height: 16),
+            TextField(
+              controller: nameController,
+              decoration: InputDecoration(
+                labelText: l10n.name,
+                hintText: l10n.customerName,
+              ),
+            ),
+          ],
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final phone = phoneController.text.trim();
+              final name = nameController.text.trim();
+
+              if (phone.isEmpty || name.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(l10n.pleaseFillAllFields)),
+                );
+                return;
+              }
+
+              if (!_isValidPhone(phone)) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  SnackBar(content: Text(l10n.pleaseEnterValidPhone)),
+                );
+                return;
+              }
+
+              final success =
+                  await context.read<CustomerProvider>().updateCustomer(
+                        id: customer['id'] as int,
+                        phone: phone,
+                        name: name,
+                      );
+
+              if (context.mounted) {
+                Navigator.pop(context);
+                if (success) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(l10n.customerUpdatedSuccessfully)),
+                  );
+                } else {
+                  final error = context.read<CustomerProvider>().error;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(
+                        content: Text(error ?? l10n.failedToUpdateCustomer)),
+                  );
+                }
+              }
+            },
+            child: Text(l10n.save),
+          ),
+        ],
+      ),
+    );
+  }
+
+  void _showDeleteConfirmDialog(
+      BuildContext context, Map<String, dynamic> customer) {
+    final l10n = AppLocalizations.of(context)!;
+    showDialog(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: Text(l10n.deleteCustomer),
+        content: Text('${l10n.deleteCustomerConfirm} ${customer['name']}?'),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.cancel),
+          ),
+          FilledButton(
+            onPressed: () async {
+              final success =
+                  await context.read<CustomerProvider>().deleteCustomer(
+                        customer['id'] as int,
+                      );
+
+              if (context.mounted) {
+                Navigator.pop(context);
+                if (success) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(l10n.customerDeletedSuccessfully)),
+                  );
+                } else {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(l10n.failedToDeleteCustomer)),
+                  );
+                }
+              }
+            },
+            style: FilledButton.styleFrom(backgroundColor: Colors.red),
+            child: Text(l10n.delete),
+          ),
+        ],
+      ),
+    );
+  }
 }

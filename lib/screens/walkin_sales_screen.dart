@@ -1,4 +1,5 @@
 import 'package:flutter/material.dart';
+import '../l10n/app_localizations.dart';
 import '../widgets/common_widgets.dart';
 import 'take_away_screen.dart';
 import 'pickup_later_screen.dart';
@@ -11,10 +12,11 @@ class WalkinSalesScreen extends StatelessWidget {
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Walk-in Sales'),
+        title: Text(l10n.walkinSales),
       ),
       body: SafeArea(
         child: SingleChildScrollView(
@@ -22,9 +24,9 @@ class WalkinSalesScreen extends StatelessWidget {
           child: Column(
             crossAxisAlignment: CrossAxisAlignment.start,
             children: [
-              const Text(
-                'How will the customer receive the order?',
-                style: TextStyle(
+              Text(
+                l10n.howCustomerReceiveOrder,
+                style: const TextStyle(
                   fontSize: 22,
                   fontWeight: FontWeight.bold,
                 ),
@@ -32,8 +34,8 @@ class WalkinSalesScreen extends StatelessWidget {
               const SizedBox(height: 32),
               _buildDeliveryOptionCard(
                 context,
-                '🛍 Take Away',
-                'Customer takes order now',
+                '🛍 ${l10n.takeAway}',
+                l10n.takeAwayDesc,
                 Icons.shopping_bag,
                 colorScheme.primary,
                 () {
@@ -48,8 +50,8 @@ class WalkinSalesScreen extends StatelessWidget {
               const SizedBox(height: 20),
               _buildDeliveryOptionCard(
                 context,
-                '📦 Pickup Later',
-                'Customer picks up later',
+                '📦 ${l10n.pickupLater}',
+                l10n.pickupLaterDesc,
                 Icons.inventory_2,
                 colorScheme.tertiary,
                 () {
@@ -64,8 +66,8 @@ class WalkinSalesScreen extends StatelessWidget {
               const SizedBox(height: 20),
               _buildDeliveryOptionCard(
                 context,
-                '🚚 Delivery',
-                'Deliver to customer',
+                '🚚 ${l10n.delivery}',
+                l10n.deliveryDesc,
                 Icons.local_shipping,
                 colorScheme.secondary,
                 () {
@@ -102,7 +104,7 @@ class WalkinSalesScreen extends StatelessWidget {
               width: 64,
               height: 64,
               decoration: BoxDecoration(
-                color: color.withOpacity(0.1),
+                color: color.withValues(alpha: 0.1),
                 borderRadius: BorderRadius.circular(16),
               ),
               child: Icon(

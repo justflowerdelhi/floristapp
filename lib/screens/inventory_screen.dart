@@ -1,5 +1,11 @@
 import 'package:flutter/material.dart';
+import 'package:provider/provider.dart';
+
+import '../data/repositories/inventory_repository.dart';
 import '../l10n/app_localizations.dart';
+import '../providers/dashboard_provider.dart';
+import '../providers/inventory_provider.dart';
+import '../utils/locale_formatter.dart';
 import '../widgets/common_widgets.dart';
 
 class InventoryScreen extends StatefulWidget {
@@ -10,95 +16,31 @@ class InventoryScreen extends StatefulWidget {
 }
 
 class _InventoryScreenState extends State<InventoryScreen> {
-  String _selectedCategory = 'Flowers';
   final TextEditingController _searchController = TextEditingController();
-
-  final List<_Product> _products = [
-    _Product(
-      id: '1',
-      name: 'Red Roses',
-      barcode: '8901234567890',
-      purchasePrice: 15.0,
-      sellingPrice: 25.0,
-      gstPercent: 12,
-      currentStock: 50,
-      minimumStock: 20,
-      supplier: 'Flower Mart',
-      category: 'Flowers',
-    ),
-    _Product(
-      id: '2',
-      name: 'White Lilies',
-      barcode: '8901234567891',
-      purchasePrice: 18.0,
-      sellingPrice: 30.0,
-      gstPercent: 12,
-      currentStock: 35,
-      minimumStock: 15,
-      supplier: 'Flower Mart',
-      category: 'Flowers',
-    ),
-    _Product(
-      id: '3',
-      name: 'Vase - Glass',
-      barcode: '8901234567892',
-      purchasePrice: 100.0,
-      sellingPrice: 150.0,
-      gstPercent: 18,
-      currentStock: 25,
-      minimumStock: 10,
-      supplier: 'Craft Supplies',
-      category: 'Hard Goods',
-    ),
-    _Product(
-      id: '4',
-      name: 'Ribbon - Red',
-      barcode: '8901234567893',
-      purchasePrice: 20.0,
-      sellingPrice: 35.0,
-      gstPercent: 18,
-      currentStock: 100,
-      minimumStock: 30,
-      supplier: 'Craft Supplies',
-      category: 'Add-ons',
-    ),
-    _Product(
-      id: '5',
-      name: 'Pink Carnations',
-      barcode: '8901234567894',
-      purchasePrice: 12.0,
-      sellingPrice: 20.0,
-      gstPercent: 12,
-      currentStock: 8,
-      minimumStock: 20,
-      supplier: 'Flower Mart',
-      category: 'Flowers',
-    ),
-    _Product(
-      id: '6',
-      name: 'Wrapping Paper',
-      barcode: '8901234567895',
-      purchasePrice: 25.0,
-      sellingPrice: 40.0,
-      gstPercent: 18,
-      currentStock: 60,
-      minimumStock: 25,
-      supplier: 'Craft Supplies',
-      category: 'Hard Goods',
-    ),
+  static const List<_InventoryFilterOption> _filters = [
+    _InventoryFilterOption('all', 'All'),
+    _InventoryFilterOption('flower', 'Flowers'),
+    _InventoryFilterOption('filler', 'Fillers'),
+    _InventoryFilterOption('packing', 'Packing'),
+    _InventoryFilterOption('accessory', 'Accessories'),
+    _InventoryFilterOption('finished_product', 'Finished Products'),
+    _InventoryFilterOption('low_stock', 'Low Stock'),
+    _InventoryFilterOption('out_of_stock', 'Out of Stock'),
+    _InventoryFilterOption('track_inventory', 'Track Inventory'),
   ];
 
-  List<_Product> get _filteredProducts {
-    return _products
-        .where((p) => p.category == _selectedCategory)
-        .where((p) =>
-            p.name.toLowerCase().contains(_searchController.text.toLowerCase()) ||
-            p.barcode.contains(_searchController.text))
-        .toList();
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<InventoryProvider>().loadProducts();
+    });
   }
 
-  int get _lowStockCount {
-    return _products.where((p) => p.currentStock <= p.minimumStock).length;
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
   }
 
   @override
@@ -106,18 +48,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
     final colorScheme = Theme.of(context).colorScheme;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final l10n = AppLocalizations.of(context)!;
+    final provider = context.watch<InventoryProvider>();
 
     return Scaffold(
       appBar: AppBar(
         title: Text(l10n.inventoryTitle),
         actions: [
           IconButton(
-            icon: const Icon(Icons.qr_code_scanner),
-            onPressed: () {
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(content: Text('Barcode scanner coming soon')),
-              );
-            },
+            icon: const Icon(Icons.refresh),
+            onPressed: provider.refresh,
           ),
         ],
       ),
@@ -149,7 +88,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                           ),
                         ),
                         Text(
-                          '$_lowStockCount ${l10n.lowStockItems}',
+                          '${provider.lowStockCount} low • ${provider.outOfStockCount} out',
                           style: TextStyle(
                             color: colorScheme.onErrorContainer,
                           ),
@@ -170,14 +109,14 @@ class _InventoryScreenState extends State<InventoryScreen> {
               child: TextField(
                 controller: _searchController,
                 decoration: InputDecoration(
-                  hintText: l10n.searchProduct,
+                  hintText: 'Search by product, SKU, or barcode',
                   prefixIcon: const Icon(Icons.search),
                   suffixIcon: _searchController.text.isNotEmpty
                       ? IconButton(
                           icon: const Icon(Icons.clear),
                           onPressed: () {
                             _searchController.clear();
-                            setState(() {});
+                            context.read<InventoryProvider>().setQuery('');
                           },
                         )
                       : null,
@@ -185,34 +124,36 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     borderRadius: BorderRadius.circular(12),
                   ),
                 ),
-                onChanged: (value) => setState(() {}),
+                onChanged: (value) =>
+                    context.read<InventoryProvider>().setQuery(value),
               ),
             ),
-            // Category Tabs
             Padding(
               padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: Row(
-                children: [
-                  _buildCategoryTab(l10n.categoryFlowers, 'Flowers'),
-                  const SizedBox(width: 8),
-                  _buildCategoryTab(l10n.categoryHardGoods, 'Hard Goods'),
-                  const SizedBox(width: 8),
-                  _buildCategoryTab(l10n.categoryAddons, 'Add-ons'),
-                ],
+              child: SingleChildScrollView(
+                scrollDirection: Axis.horizontal,
+                child: Row(
+                  children: _filters
+                      .map(
+                        (filter) => Padding(
+                          padding: const EdgeInsets.only(right: 8),
+                          child: AppChip(
+                            label: filter.label,
+                            isSelected: provider.filter == filter.key,
+                            onTap: () => context
+                                .read<InventoryProvider>()
+                                .setFilter(filter.key),
+                          ),
+                        ),
+                      )
+                      .toList(),
+                ),
               ),
             ),
             const SizedBox(height: 16),
             // Product List
             Expanded(
-              child: ListView.separated(
-                padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + bottomInset),
-                itemCount: _filteredProducts.length,
-                separatorBuilder: (_, __) => const SizedBox(height: 12),
-                itemBuilder: (context, index) {
-                  final product = _filteredProducts[index];
-                  return _buildProductCard(product, colorScheme, l10n);
-                },
-              ),
+              child: _buildContent(colorScheme, l10n, bottomInset),
             ),
           ],
         ),
@@ -220,36 +161,59 @@ class _InventoryScreenState extends State<InventoryScreen> {
     );
   }
 
-  Widget _buildCategoryTab(String label, String category) {
-    final isSelected = _selectedCategory == category;
-    return Expanded(
-      child: GestureDetector(
-        onTap: () => setState(() => _selectedCategory = category),
-        child: Container(
-          padding: const EdgeInsets.symmetric(vertical: 12),
-          decoration: BoxDecoration(
-            color: isSelected
-                ? Theme.of(context).colorScheme.primary
-                : Theme.of(context).colorScheme.surfaceContainerHighest,
-            borderRadius: BorderRadius.circular(12),
-          ),
-          child: Text(
-            label,
-            textAlign: TextAlign.center,
-            style: TextStyle(
-              fontWeight: FontWeight.w600,
-              color: isSelected
-                  ? Theme.of(context).colorScheme.onPrimary
-                  : Theme.of(context).colorScheme.onSurface,
-            ),
+  Widget _buildContent(
+    ColorScheme colorScheme,
+    AppLocalizations l10n,
+    double bottomInset,
+  ) {
+    final provider = context.watch<InventoryProvider>();
+
+    if (provider.isLoading) {
+      return const Center(child: CircularProgressIndicator());
+    }
+
+    if (provider.error != null) {
+      return Center(
+        child: Padding(
+          padding: const EdgeInsets.all(16),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                provider.error!,
+                textAlign: TextAlign.center,
+              ),
+              const SizedBox(height: 12),
+              FilledButton(
+                onPressed: provider.refresh,
+                child: Text(l10n.retry),
+              ),
+            ],
           ),
         ),
-      ),
+      );
+    }
+
+    if (provider.filteredProducts.isEmpty) {
+      return Center(
+        child: Text(l10n.noProductsFound),
+      );
+    }
+
+    return ListView.separated(
+      padding: EdgeInsets.fromLTRB(16, 0, 16, 24 + bottomInset),
+      itemCount: provider.filteredProducts.length,
+      separatorBuilder: (_, __) => const SizedBox(height: 12),
+      itemBuilder: (context, index) {
+        final product = provider.filteredProducts[index];
+        return _buildProductCard(product, colorScheme, l10n);
+      },
     );
   }
 
-  Widget _buildProductCard(_Product product, ColorScheme colorScheme, AppLocalizations l10n) {
-    final isLowStock = product.currentStock <= product.minimumStock;
+  Widget _buildProductCard(InventoryProductRecord product,
+      ColorScheme colorScheme, AppLocalizations l10n) {
+    final status = _statusFor(product);
     return AppCard(
       onTap: () => _showProductDetail(product),
       child: Column(
@@ -270,7 +234,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
                     ),
                     const SizedBox(height: 4),
                     Text(
-                      product.barcode,
+                      '${product.category}${product.sku.isEmpty ? '' : ' • SKU: ${product.sku}'}',
                       style: TextStyle(
                         color: Colors.grey.shade600,
                         fontSize: 12,
@@ -279,41 +243,50 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   ],
                 ),
               ),
-              if (isLowStock)
-                Container(
-                  padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                  decoration: BoxDecoration(
-                    color: colorScheme.errorContainer,
-                    borderRadius: BorderRadius.circular(8),
-                  ),
-                  child: Text(
-                    'Low Stock',
-                    style: TextStyle(
-                      color: colorScheme.error,
-                      fontSize: 11,
-                      fontWeight: FontWeight.bold,
-                    ),
-                  ),
-                ),
+              StatusChip(label: status.label, color: status.color),
             ],
           ),
           const SizedBox(height: 12),
           Row(
             children: [
-              _buildStockInfo('Stock', '${product.currentStock}', colorScheme),
-              const SizedBox(width: 16),
-              _buildStockInfo('Min', '${product.minimumStock}', colorScheme),
-              const SizedBox(width: 16),
-              _buildStockInfo('GST', '${product.gstPercent}%', colorScheme),
-              const Spacer(),
-              Text(
-                '₹${product.sellingPrice.toInt()}',
-                style: TextStyle(
-                  fontWeight: FontWeight.bold,
-                  color: colorScheme.primary,
-                  fontSize: 16,
-                ),
+              _buildStockInfo(
+                'Current Stock',
+                _formatStock(product.currentQty, product.unit),
+                colorScheme,
               ),
+              const SizedBox(width: 16),
+              _buildStockInfo(
+                'Minimum Stock',
+                _formatStock(product.minQty, product.unit),
+                colorScheme,
+              ),
+              const SizedBox(width: 16),
+              _buildStockInfo('Unit', product.unit, colorScheme),
+              const Spacer(),
+              if (!product.trackInventory)
+                Text(
+                  'Tracking Off',
+                  style: TextStyle(
+                    fontWeight: FontWeight.bold,
+                    color: Colors.grey.shade600,
+                    fontSize: 12,
+                  ),
+                ),
+              if (product.trackInventory && product.barcode.isNotEmpty)
+                SizedBox(
+                  width: 120,
+                  child: Text(
+                    product.barcode,
+                    textAlign: TextAlign.right,
+                    maxLines: 2,
+                    overflow: TextOverflow.ellipsis,
+                    style: TextStyle(
+                      fontWeight: FontWeight.w600,
+                      color: colorScheme.primary,
+                      fontSize: 12,
+                    ),
+                  ),
+                ),
             ],
           ),
         ],
@@ -343,8 +316,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
     );
   }
 
-  void _showProductDetail(_Product product) {
-    final colorScheme = Theme.of(context).colorScheme;
+  void _showProductDetail(InventoryProductRecord product) {
     final l10n = AppLocalizations.of(context)!;
 
     showModalBottomSheet(
@@ -376,121 +348,88 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   children: [
                     _buildDetailRow(l10n.productName, product.name),
                     const Divider(),
+                    _buildDetailRow('Category', product.category),
+                    const Divider(),
+                    _buildDetailRow('Unit', product.unit),
+                    const Divider(),
                     _buildDetailRow(l10n.barcode, product.barcode),
                     const Divider(),
-                    _buildDetailRow(l10n.purchasePrice, '₹${product.purchasePrice.toInt()}'),
+                    _buildDetailRow('Current Stock',
+                        _formatStock(product.currentQty, product.unit)),
                     const Divider(),
-                    _buildDetailRow(l10n.sellingPrice, '₹${product.sellingPrice.toInt()}'),
+                    _buildDetailRow('Minimum Stock',
+                        _formatStock(product.minQty, product.unit)),
                     const Divider(),
-                    _buildDetailRow(l10n.gstPercent, '${product.gstPercent}%'),
-                    const Divider(),
-                    _buildDetailRow(l10n.currentStock, '${product.currentStock}'),
-                    const Divider(),
-                    _buildDetailRow(l10n.minimumStock, '${product.minimumStock}'),
-                    const Divider(),
-                    _buildDetailRow(l10n.supplier, product.supplier),
+                    _buildDetailRow('Status', _statusFor(product).label),
                   ],
                 ),
               ),
               const SizedBox(height: 20),
-              Row(
-                children: [
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Stock added')),
-                        );
-                      },
-                      icon: const Icon(Icons.add),
-                      label: Text(l10n.addStock),
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
+              if (!product.trackInventory)
+                AppCard(
+                  backgroundColor: Colors.grey.shade100,
+                  child: const Text('Inventory tracking disabled.'),
+                )
+              else ...[
+                Row(
+                  children: [
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () => _showPurchaseDialog(product),
+                        icon: const Icon(Icons.inventory_2_rounded),
+                        label: const Text('Purchase'),
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
                       ),
                     ),
-                  ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: ElevatedButton.icon(
-                      onPressed: () {
-                        Navigator.pop(context);
-                        ScaffoldMessenger.of(context).showSnackBar(
-                          const SnackBar(content: Text('Stock removed')),
-                        );
-                      },
-                      icon: const Icon(Icons.remove),
-                      label: Text(l10n.removeStock),
-                      style: ElevatedButton.styleFrom(
-                        padding: const EdgeInsets.symmetric(vertical: 14),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: ElevatedButton.icon(
+                        onPressed: () => _showSaleDialog(product),
+                        icon: const Icon(Icons.remove_circle_outline),
+                        label: const Text('Sale'),
+                        style: ElevatedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
                       ),
                     ),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Adjust stock')),
-                    );
-                  },
-                  icon: const Icon(Icons.tune),
-                  label: Text(l10n.adjustStock),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
+                  ],
                 ),
-              ),
+                const SizedBox(height: 12),
+                Row(
+                  children: [
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _showWastageDialog(product),
+                        icon: const Icon(Icons.delete_outline),
+                        label: const Text('Wastage'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                      ),
+                    ),
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: OutlinedButton.icon(
+                        onPressed: () => _showAdjustmentDialog(product),
+                        icon: const Icon(Icons.edit_outlined),
+                        label: const Text('Adjustment'),
+                        style: OutlinedButton.styleFrom(
+                          padding: const EdgeInsets.symmetric(vertical: 14),
+                        ),
+                      ),
+                    ),
+                  ],
+                ),
+              ],
               const SizedBox(height: 12),
               SizedBox(
                 width: double.infinity,
                 child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Stock history')),
-                    );
-                  },
+                  onPressed: () => _showHistorySheet(product),
                   icon: const Icon(Icons.history),
-                  label: Text(l10n.stockHistory),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Generate barcode')),
-                    );
-                  },
-                  icon: const Icon(Icons.qr_code),
-                  label: Text(l10n.generateBarcode),
-                  style: OutlinedButton.styleFrom(
-                    padding: const EdgeInsets.symmetric(vertical: 14),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 12),
-              SizedBox(
-                width: double.infinity,
-                child: OutlinedButton.icon(
-                  onPressed: () {
-                    Navigator.pop(context);
-                    ScaffoldMessenger.of(context).showSnackBar(
-                      const SnackBar(content: Text('Print barcode')),
-                    );
-                  },
-                  icon: const Icon(Icons.print),
-                  label: Text(l10n.printBarcode),
+                  label: const Text('History'),
                   style: OutlinedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 14),
                   ),
@@ -526,30 +465,395 @@ class _InventoryScreenState extends State<InventoryScreen> {
       ),
     );
   }
+
+  Future<void> _showPurchaseDialog(InventoryProductRecord product) async {
+    await _showStockActionDialog(
+      title: 'Purchase',
+      onSubmit: (quantity, note, extra) =>
+          context.read<InventoryProvider>().purchase(
+                productId: product.productId,
+                quantity: quantity,
+                note: note,
+              ),
+    );
+    await _refreshDashboard();
+  }
+
+  Future<void> _showSaleDialog(InventoryProductRecord product) async {
+    await _showStockActionDialog(
+      title: 'Sale',
+      onSubmit: (quantity, note, extra) =>
+          context.read<InventoryProvider>().sale(
+                productId: product.productId,
+                quantity: quantity,
+                note: note,
+              ),
+    );
+    await _refreshDashboard();
+  }
+
+  Future<void> _showWastageDialog(InventoryProductRecord product) async {
+    await _showStockActionDialog(
+      title: 'Wastage',
+      requiresReason: true,
+      onSubmit: (quantity, note, reason) =>
+          context.read<InventoryProvider>().wastage(
+                productId: product.productId,
+                quantity: quantity,
+                reason: reason ?? 'Other',
+                note: note,
+              ),
+    );
+    await _refreshDashboard();
+  }
+
+  Future<void> _showAdjustmentDialog(InventoryProductRecord product) async {
+    await _showStockActionDialog(
+      title: 'Adjustment',
+      allowsDirection: true,
+      onSubmit: (quantity, note, extra) {
+        final increase = extra == 'Increase';
+        return context.read<InventoryProvider>().adjustment(
+              productId: product.productId,
+              quantity: quantity,
+              increase: increase,
+              note: note,
+            );
+      },
+    );
+    await _refreshDashboard();
+  }
+
+  Future<void> _showStockActionDialog({
+    required String title,
+    bool requiresReason = false,
+    bool allowsDirection = false,
+    required Future<void> Function(int quantity, String note, String? extra)
+        onSubmit,
+  }) async {
+    final quantityController = TextEditingController();
+    final noteController = TextEditingController();
+    String reason = 'Expired';
+    String direction = 'Increase';
+
+    final result = await showDialog<bool>(
+      context: context,
+      builder: (dialogContext) => StatefulBuilder(
+        builder: (context, setStateDialog) => AlertDialog(
+          title: Text(title),
+          content: SingleChildScrollView(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                TextField(
+                  controller: quantityController,
+                  keyboardType: TextInputType.number,
+                  decoration: const InputDecoration(labelText: 'Quantity'),
+                ),
+                if (allowsDirection) ...[
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: direction,
+                    decoration: const InputDecoration(labelText: 'Direction'),
+                    items: const [
+                      DropdownMenuItem(
+                          value: 'Increase', child: Text('Increase')),
+                      DropdownMenuItem(
+                          value: 'Decrease', child: Text('Decrease')),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setStateDialog(() => direction = value);
+                    },
+                  ),
+                ],
+                if (requiresReason) ...[
+                  const SizedBox(height: 12),
+                  DropdownButtonFormField<String>(
+                    initialValue: reason,
+                    decoration: const InputDecoration(labelText: 'Reason'),
+                    items: const [
+                      DropdownMenuItem(
+                          value: 'Expired', child: Text('Expired')),
+                      DropdownMenuItem(
+                          value: 'Damaged', child: Text('Damaged')),
+                      DropdownMenuItem(
+                          value: 'Wedding Leftover',
+                          child: Text('Wedding Leftover')),
+                      DropdownMenuItem(
+                          value: 'Transport Damage',
+                          child: Text('Transport Damage')),
+                      DropdownMenuItem(
+                          value: 'Trial Arrangement',
+                          child: Text('Trial Arrangement')),
+                      DropdownMenuItem(
+                          value: 'Staff Use', child: Text('Staff Use')),
+                      DropdownMenuItem(value: 'Other', child: Text('Other')),
+                    ],
+                    onChanged: (value) {
+                      if (value == null) return;
+                      setStateDialog(() => reason = value);
+                    },
+                  ),
+                ],
+                const SizedBox(height: 12),
+                TextField(
+                  controller: noteController,
+                  maxLines: 2,
+                  decoration: InputDecoration(
+                    labelText: requiresReason
+                        ? 'Notes (optional)'
+                        : 'Notes (optional)',
+                  ),
+                ),
+              ],
+            ),
+          ),
+          actions: [
+            TextButton(
+              onPressed: () => Navigator.pop(dialogContext, false),
+              child: const Text('Cancel'),
+            ),
+            FilledButton(
+              onPressed: () async {
+                final quantity =
+                    int.tryParse(quantityController.text.trim()) ?? 0;
+                if (quantity <= 0) {
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    const SnackBar(
+                        content: Text('Quantity must be greater than zero.')),
+                  );
+                  return;
+                }
+
+                try {
+                  await onSubmit(
+                    quantity,
+                    noteController.text.trim(),
+                    requiresReason
+                        ? reason
+                        : (allowsDirection ? direction : null),
+                  );
+                  if (!dialogContext.mounted) return;
+                  Navigator.pop(dialogContext, true);
+                } catch (e) {
+                  if (!context.mounted) return;
+                  ScaffoldMessenger.of(context).showSnackBar(
+                    SnackBar(content: Text(_friendlyInventoryError(e))),
+                  );
+                }
+              },
+              child: const Text('Save'),
+            ),
+          ],
+        ),
+      ),
+    );
+
+    if (result == true && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text('$title saved successfully')),
+      );
+    }
+  }
+
+  Future<void> _showHistorySheet(InventoryProductRecord product) async {
+    final provider = context.read<InventoryProvider>();
+    showModalBottomSheet(
+      context: context,
+      useSafeArea: true,
+      isScrollControlled: true,
+      showDragHandle: true,
+      builder: (context) => SizedBox(
+        height: MediaQuery.sizeOf(context).height * 0.8,
+        child: FutureBuilder<List<InventoryTransactionRecord>>(
+          future: provider.loadHistory(product.productId),
+          builder: (context, snapshot) {
+            if (snapshot.connectionState != ConnectionState.done) {
+              return const Center(child: CircularProgressIndicator());
+            }
+            if (snapshot.hasError) {
+              return const Center(child: Text('Could not load history.'));
+            }
+
+            final history = snapshot.data ?? const [];
+            return ListView(
+              padding: const EdgeInsets.fromLTRB(16, 8, 16, 24),
+              children: [
+                Text(
+                  'History',
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                    'Closing ${_formatStock(product.currentQty, product.unit)}'),
+                const SizedBox(height: 16),
+                if (history.isEmpty)
+                  const Text('No inventory transactions yet.'),
+                ...history.map(
+                  (entry) => Padding(
+                    padding: const EdgeInsets.only(bottom: 12),
+                    child: AppCard(
+                      child: Row(
+                        children: [
+                          Expanded(
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Text(
+                                  LocaleFormatter.formatDateTime(
+                                    context,
+                                    DateTime.parse(entry.createdAt),
+                                  ),
+                                  style: TextStyle(
+                                    color: Colors.grey.shade600,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                const SizedBox(height: 4),
+                                Text(
+                                  '${_txnLabel(entry)} ${_signedQty(entry)} ${_pluralizeUnit(product.unit, entry.qty)}',
+                                  style: const TextStyle(
+                                    fontWeight: FontWeight.bold,
+                                  ),
+                                ),
+                                const SizedBox(height: 2),
+                                Text(
+                                  entry.reason.isNotEmpty
+                                      ? '${entry.source} • ${entry.reason}'
+                                      : entry.source,
+                                  style: TextStyle(
+                                    color: Colors.grey.shade700,
+                                    fontSize: 12,
+                                  ),
+                                ),
+                                if (entry.note.isNotEmpty)
+                                  Text(
+                                    entry.note,
+                                    style: TextStyle(
+                                      color: Colors.grey.shade700,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                              ],
+                            ),
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                ),
+              ],
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Future<void> _refreshDashboard() async {
+    if (!mounted) return;
+    await context.read<DashboardProvider>().loadSummary();
+  }
+
+  _InventoryStatus _statusFor(InventoryProductRecord product) {
+    if (!product.trackInventory) {
+      return const _InventoryStatus('Tracking Off', Colors.grey);
+    }
+    if (product.currentQty == 0) {
+      return const _InventoryStatus('Out of Stock', Colors.red);
+    }
+    if (product.currentQty <= product.minQty) {
+      return const _InventoryStatus('Low Stock', Colors.orange);
+    }
+    return const _InventoryStatus('OK', Colors.green);
+  }
+
+  String _formatStock(int qty, String unit) {
+    return '$qty ${_pluralizeUnit(unit, qty)}';
+  }
+
+  String _pluralizeUnit(String unit, int qty) {
+    if (qty == 1) return unit;
+    switch (unit) {
+      case 'Stem':
+        return 'Stems';
+      case 'Bunch':
+        return 'Bunches';
+      case 'Piece':
+        return 'Pieces';
+      case 'Box':
+        return 'Boxes';
+      case 'Roll':
+        return 'Rolls';
+      case 'Pot':
+        return 'Pots';
+      case 'Packet':
+        return 'Packets';
+      case 'Kg':
+        return 'Kgs';
+      case 'Meter':
+        return 'Meters';
+      default:
+        return '${unit}s';
+    }
+  }
+
+  String _friendlyInventoryError(Object error) {
+    final message = error.toString();
+    if (message.contains('greater than zero')) {
+      return 'Quantity must be greater than zero.';
+    }
+    if (message.contains('Stock cannot go negative')) {
+      return 'Stock cannot go negative.';
+    }
+    return 'Could not save inventory change. Please try again.';
+  }
+
+  String _txnLabel(InventoryTransactionRecord record) {
+    switch (record.txnType) {
+      case 'purchase':
+        return 'Purchase';
+      case 'sale':
+        return 'Sale';
+      case 'wastage':
+        return 'Wastage';
+      case 'adjustment':
+        return 'Adjustment';
+      default:
+        return record.txnType;
+    }
+  }
+
+  String _signedQty(InventoryTransactionRecord record) {
+    switch (record.txnType) {
+      case 'purchase':
+        return '+${record.qty}';
+      case 'sale':
+      case 'wastage':
+        return '-${record.qty}';
+      case 'adjustment':
+        return record.reason == 'Increase'
+            ? '+${record.qty}'
+            : '-${record.qty}';
+      default:
+        return '${record.qty}';
+    }
+  }
 }
 
-class _Product {
-  final String id;
-  final String name;
-  final String barcode;
-  final double purchasePrice;
-  final double sellingPrice;
-  final int gstPercent;
-  final int currentStock;
-  final int minimumStock;
-  final String supplier;
-  final String category;
+class _InventoryFilterOption {
+  final String key;
+  final String label;
 
-  _Product({
-    required this.id,
-    required this.name,
-    required this.barcode,
-    required this.purchasePrice,
-    required this.sellingPrice,
-    required this.gstPercent,
-    required this.currentStock,
-    required this.minimumStock,
-    required this.supplier,
-    required this.category,
-  });
+  const _InventoryFilterOption(this.key, this.label);
+}
+
+class _InventoryStatus {
+  final String label;
+  final Color color;
+
+  const _InventoryStatus(this.label, this.color);
 }

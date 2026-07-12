@@ -1,107 +1,51 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:provider/provider.dart';
+
+import '../l10n/app_localizations.dart';
+import '../models/design.dart';
+import '../providers/design_provider.dart';
 import '../widgets/common_widgets.dart';
-import 'design_detail_screen.dart';
-import 'filtered_designs_screen.dart';
 
 class MyDesignsScreen extends StatefulWidget {
-  const MyDesignsScreen({super.key});
+  const MyDesignsScreen({
+    super.key,
+    this.isSelectionMode = false,
+  });
+
+  final bool isSelectionMode;
 
   @override
   State<MyDesignsScreen> createState() => _MyDesignsScreenState();
 }
 
 class _MyDesignsScreenState extends State<MyDesignsScreen> {
-  final List<_DesignItem> _designs = const [
-    _DesignItem(
-      id: 'D-1001',
-      occasion: 'Wedding',
-      price: '₹1,200',
-      image: '🌹',
-      flower: 'Rose',
-      color: 'Red',
-      isFavorite: true,
-      photoCount: 3,
-    ),
-    _DesignItem(
-      id: 'D-1002',
-      occasion: 'Birthday',
-      price: '₹850',
-      image: '🌸',
-      flower: 'Mixed',
-      color: 'Pink',
-      isFavorite: false,
-      photoCount: 1,
-    ),
-    _DesignItem(
-      id: 'D-1003',
-      occasion: 'Sympathy',
-      price: '₹950',
-      image: '🌷',
-      flower: 'Lily',
-      color: 'White',
-      isFavorite: true,
-      photoCount: 2,
-    ),
-    _DesignItem(
-      id: 'D-1004',
-      occasion: 'Anniversary',
-      price: '₹1,100',
-      image: '🌺',
-      flower: 'Orchid',
-      color: 'Pink',
-      isFavorite: false,
-      photoCount: 4,
-    ),
-    _DesignItem(
-      id: 'D-1005',
-      occasion: 'Birthday',
-      price: '₹650',
-      image: '🌻',
-      flower: 'Sunflower',
-      color: 'Yellow',
-      isFavorite: true,
-      photoCount: 1,
-    ),
-    _DesignItem(
-      id: 'D-1006',
-      occasion: 'Anniversary',
-      price: '₹1,500',
-      image: '🌹',
-      flower: 'Rose',
-      color: 'Red',
-      isFavorite: true,
-      photoCount: 5,
-    ),
-    _DesignItem(
-      id: 'D-1007',
-      occasion: 'Wedding',
-      price: '₹1,350',
-      image: '💐',
-      flower: 'Mixed',
-      color: 'Pink',
-      isFavorite: false,
-      photoCount: 3,
-    ),
-    _DesignItem(
-      id: 'D-1008',
-      occasion: 'Seasonal',
-      price: '₹750',
-      image: '🍂',
-      flower: 'Mixed',
-      color: 'Orange',
-      isFavorite: false,
-      photoCount: 2,
-    ),
-  ];
+  final TextEditingController _searchController = TextEditingController();
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      context.read<DesignProvider>().loadDesigns();
+    });
+  }
+
+  @override
+  void dispose() {
+    _searchController.dispose();
+    super.dispose();
+  }
 
   @override
   Widget build(BuildContext context) {
-    final colorScheme = Theme.of(context).colorScheme;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('My Designs'),
+        title: Text(l10n.myDesigns),
       ),
       body: SafeArea(
         top: false,
@@ -115,8 +59,12 @@ class _MyDesignsScreenState extends State<MyDesignsScreen> {
                     child: SizedBox(
                       height: 64,
                       child: TextField(
+                        controller: _searchController,
+                        onChanged: (value) {
+                          context.read<DesignProvider>().setSearchQuery(value);
+                        },
                         decoration: InputDecoration(
-                          hintText: 'Search by ID, flower, color, occasion...',
+                          hintText: l10n.searchByIdFlowerColorOccasion,
                           prefixIcon: const Icon(Icons.search_rounded),
                           suffixIcon: const Icon(Icons.mic_none_rounded),
                           filled: true,
@@ -137,7 +85,7 @@ class _MyDesignsScreenState extends State<MyDesignsScreen> {
                     child: FilledButton.tonalIcon(
                       onPressed: () => _showFilterSheet(context),
                       icon: const Icon(Icons.tune_rounded),
-                      label: const Text('Filter'),
+                      label: Text(l10n.filter),
                       style: FilledButton.styleFrom(
                         shape: RoundedRectangleBorder(
                           borderRadius: BorderRadius.circular(16),
@@ -148,149 +96,133 @@ class _MyDesignsScreenState extends State<MyDesignsScreen> {
                 ],
               ),
             ),
-            const SizedBox(height: 8),
-            Padding(
-              padding: const EdgeInsets.symmetric(horizontal: 16),
-              child: SingleChildScrollView(
-                scrollDirection: Axis.horizontal,
-                child: Row(
-                  children: [
-                    _buildFilterChip('Rose', 'flower'),
-                    _buildFilterChip('Lily', 'flower'),
-                    _buildFilterChip('Orchid', 'flower'),
-                    _buildFilterChip('Sunflower', 'flower'),
-                    _buildFilterChip('Wedding', 'occasion'),
-                    _buildFilterChip('Birthday', 'occasion'),
-                    _buildFilterChip('Anniversary', 'occasion'),
-                    _buildFilterChip('Red', 'color'),
-                    _buildFilterChip('Pink', 'color'),
-                    _buildFilterChip('White', 'color'),
-                  ],
-                ),
-              ),
-            ),
-            const SizedBox(height: 12),
             Expanded(
-              child: LayoutBuilder(
-                builder: (context, constraints) {
-                  final textScale = MediaQuery.textScalerOf(context).scale(1);
-                  final maxExtent = textScale > 1.2 ? 220.0 : 190.0;
+              child: Consumer<DesignProvider>(
+                builder: (context, provider, child) {
+                  if (provider.isLoading) {
+                    return const Center(child: CircularProgressIndicator());
+                  }
 
-                  return GridView.builder(
-                    padding: EdgeInsets.fromLTRB(16, 0, 16, 96 + bottomInset),
-                    gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
-                      maxCrossAxisExtent: maxExtent,
-                      mainAxisSpacing: 16,
-                      crossAxisSpacing: 16,
-                      childAspectRatio: constraints.maxWidth < 360 ? 0.8 : 0.84,
-                    ),
-                    itemCount: _designs.length,
-                    itemBuilder: (context, index) {
-                      final design = _designs[index];
+                  if (provider.error != null) {
+                    return Center(
+                      child: Padding(
+                        padding: const EdgeInsets.all(16),
+                        child: Column(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(provider.error!),
+                            const SizedBox(height: 12),
+                            FilledButton(
+                              onPressed: provider.refresh,
+                              child: Text(l10n.retry),
+                            ),
+                          ],
+                        ),
+                      ),
+                    );
+                  }
 
-                      return GestureDetector(
-                        onLongPress: () => _showDesignActions(context, design),
-                        child: AppCard(
-                          onTap: () {
-                            Navigator.push(
-                              context,
-                              MaterialPageRoute(
-                                builder: (context) => DesignDetailScreen(
-                                  designId: design.id,
-                                  occasion: design.occasion,
-                                  price: design.price,
-                                  image: design.image,
-                                  flower: design.flower,
-                                  color: design.color,
-                                  isFavorite: design.isFavorite,
-                                  photoCount: design.photoCount,
-                                ),
-                              ),
-                            );
-                          },
-                          padding: EdgeInsets.zero,
+                  if (provider.designs.isEmpty) {
+                    return ListView(
+                      padding: EdgeInsets.fromLTRB(16, 0, 16, 96 + bottomInset),
+                      children: [
+                        AppCard(
                           child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              Expanded(
-                                flex: 8,
-                                child: Container(
-                                  decoration: BoxDecoration(
-                                    color: colorScheme.primaryContainer,
-                                    borderRadius: const BorderRadius.only(
-                                      topLeft: Radius.circular(16),
-                                      topRight: Radius.circular(16),
-                                    ),
-                                  ),
-                                  child: Stack(
-                                    children: [
-                                      Center(
-                                        child: Text(
-                                          design.image,
-                                          style: const TextStyle(fontSize: 72),
-                                        ),
-                                      ),
-                                      Positioned(
-                                        top: 8,
-                                        left: 8,
-                                        child: Container(
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 8,
-                                            vertical: 4,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            color: Colors.black
-                                                .withValues(alpha: 0.55),
-                                            borderRadius:
-                                                BorderRadius.circular(12),
-                                          ),
-                                          child: Text(
-                                            '📷 ${design.photoCount}',
-                                            style: const TextStyle(
-                                              color: Colors.white,
-                                              fontSize: 11,
-                                              fontWeight: FontWeight.w600,
-                                            ),
-                                          ),
-                                        ),
-                                      ),
-                                      Positioned(
-                                        top: 8,
-                                        right: 8,
-                                        child: Icon(
-                                          design.isFavorite
-                                              ? Icons.favorite
-                                              : Icons.favorite_border,
-                                          color: design.isFavorite
-                                              ? Colors.red
-                                              : Colors.grey,
-                                        ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
+                              Icon(
+                                Icons.photo_library_outlined,
+                                size: 56,
+                                color: Colors.grey.shade500,
                               ),
-                              Expanded(
-                                flex: 2,
-                                child: Padding(
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 8,
-                                    vertical: 6,
-                                  ),
-                                  child: Text(
-                                    design.id,
-                                    style: const TextStyle(
-                                      fontWeight: FontWeight.bold,
-                                      fontSize: 14,
-                                    ),
-                                    maxLines: 1,
-                                    overflow: TextOverflow.ellipsis,
-                                  ),
+                              const SizedBox(height: 12),
+                              Text(
+                                l10n.noDesignsFound,
+                                style: TextStyle(
+                                  color: Colors.grey.shade700,
                                 ),
                               ),
                             ],
                           ),
                         ),
+                      ],
+                    );
+                  }
+
+                  return LayoutBuilder(
+                    builder: (context, constraints) {
+                      final textScale =
+                          MediaQuery.textScalerOf(context).scale(1);
+                      final maxExtent = textScale > 1.2 ? 220.0 : 190.0;
+
+                      return GridView.builder(
+                        padding:
+                            EdgeInsets.fromLTRB(16, 0, 16, 96 + bottomInset),
+                        gridDelegate: SliverGridDelegateWithMaxCrossAxisExtent(
+                          maxCrossAxisExtent: maxExtent,
+                          mainAxisSpacing: 16,
+                          crossAxisSpacing: 16,
+                          childAspectRatio:
+                              constraints.maxWidth < 360 ? 0.88 : 0.92,
+                        ),
+                        itemCount: provider.designs.length,
+                        itemBuilder: (context, index) {
+                          final design = provider.designs[index];
+                          return GestureDetector(
+                            onLongPress: () =>
+                                _showDesignActions(context, design),
+                            child: AppCard(
+                              onTap: () => _onDesignTap(design),
+                              padding: EdgeInsets.zero,
+                              child: Column(
+                                crossAxisAlignment: CrossAxisAlignment.start,
+                                children: [
+                                  Expanded(
+                                    flex: 7,
+                                    child: _buildImagePane(design),
+                                  ),
+                                  Expanded(
+                                    flex: 3,
+                                    child: Padding(
+                                      padding: const EdgeInsets.symmetric(
+                                        horizontal: 8,
+                                        vertical: 6,
+                                      ),
+                                      child: Column(
+                                        crossAxisAlignment:
+                                            CrossAxisAlignment.start,
+                                        children: [
+                                          Text(
+                                            design.bouquetId,
+                                            style: const TextStyle(
+                                              fontWeight: FontWeight.bold,
+                                              fontSize: 13,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                          Text(
+                                            design.sellingPriceLabel.isEmpty
+                                                ? '₹0'
+                                                : design.sellingPriceLabel,
+                                            style: TextStyle(
+                                              color: Theme.of(context)
+                                                  .colorScheme
+                                                  .primary,
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 12,
+                                            ),
+                                            maxLines: 1,
+                                            overflow: TextOverflow.ellipsis,
+                                          ),
+                                        ],
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          );
+                        },
                       );
                     },
                   );
@@ -303,63 +235,147 @@ class _MyDesignsScreenState extends State<MyDesignsScreen> {
       floatingActionButton: FloatingActionButton.extended(
         onPressed: () => _showAddOptions(context),
         icon: const Icon(Icons.add),
-        label: const Text('Add Design'),
+        label: Text(l10n.addDesign),
       ),
     );
   }
 
-  void _showFilterSheet(BuildContext context) {
-    showModalBottomSheet(
-      context: context,
-      useSafeArea: true,
-      showDragHandle: true,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Filters',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
-            ),
-            const SizedBox(height: 16),
-            _buildFilterOptionRow('Occasion', 'Wedding, Birthday, Anniversary'),
-            _buildFilterOptionRow('Flower', 'Rose, Lily, Orchid, Mixed'),
-            _buildFilterOptionRow('Color', 'Red, Pink, White, Yellow'),
-            _buildFilterOptionRow('Price Range', 'Under ₹500 to ₹2000+'),
-            _buildFilterOptionRow('Favourite', 'Yes / No'),
-            const SizedBox(height: 8),
-            SizedBox(
-              width: double.infinity,
-              child: FilledButton(
-                onPressed: () => Navigator.pop(context),
-                child: const Text('Apply Filters'),
-              ),
-            ),
-          ],
+  Widget _buildImagePane(DesignRecord design) {
+    final isReady = design.isReady;
+    return Container(
+      decoration: BoxDecoration(
+        color: Theme.of(context).colorScheme.primaryContainer,
+        borderRadius: const BorderRadius.only(
+          topLeft: Radius.circular(16),
+          topRight: Radius.circular(16),
         ),
       ),
-    );
-  }
-
-  Widget _buildFilterOptionRow(String title, String subtitle) {
-    return Padding(
-      padding: const EdgeInsets.only(bottom: 12),
-      child: ListTile(
-        contentPadding: EdgeInsets.zero,
-        dense: true,
-        title: Text(title),
-        subtitle: Text(subtitle),
-        trailing: const Icon(Icons.chevron_right_rounded),
-        onTap: () {},
+      child: Stack(
+        children: [
+          Positioned.fill(
+            child: design.imagePath != null && design.imagePath!.isNotEmpty
+                ? ClipRRect(
+                    borderRadius: const BorderRadius.only(
+                      topLeft: Radius.circular(16),
+                      topRight: Radius.circular(16),
+                    ),
+                    child: Image.file(
+                      File(design.imagePath!),
+                      fit: BoxFit.cover,
+                      errorBuilder: (context, error, stackTrace) {
+                        return const Center(
+                          child: Icon(Icons.image_not_supported_outlined,
+                              size: 48),
+                        );
+                      },
+                    ),
+                  )
+                : const Center(
+                    child: Icon(Icons.photo_library_outlined, size: 48),
+                  ),
+          ),
+          Positioned(
+            left: 8,
+            top: 8,
+            child: Container(
+              padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+              decoration: BoxDecoration(
+                color: isReady ? Colors.green.shade700 : Colors.orange.shade700,
+                borderRadius: BorderRadius.circular(999),
+              ),
+              child: Text(
+                isReady ? 'Ready' : 'Needs Review',
+                style: const TextStyle(
+                  color: Colors.white,
+                  fontSize: 10,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ),
+          Positioned(
+            right: 8,
+            top: 8,
+            child: InkWell(
+              onTap: () =>
+                  context.read<DesignProvider>().toggleFavourite(design),
+              child: Icon(
+                design.isFavorite ? Icons.favorite : Icons.favorite_border,
+                color: design.isFavorite ? Colors.red : Colors.grey.shade700,
+              ),
+            ),
+          ),
+        ],
       ),
     );
   }
 
-  void _showDesignActions(BuildContext context, _DesignItem design) {
+  Future<void> _onDesignTap(DesignRecord design) async {
+    if (!widget.isSelectionMode) {
+      await _showDesignFormDialog(existing: design);
+      return;
+    }
+
+    int? amountPaise = design.sellingPricePaise;
+    if (amountPaise == null || amountPaise <= 0) {
+      amountPaise = await _promptSellingPrice();
+      if (amountPaise == null) return;
+    }
+
+    if (!mounted) return;
+    Navigator.pop(
+      context,
+      SelectedDesign(
+        designId: design.bouquetId,
+        description: design.description,
+        price: '₹${(amountPaise / 100).toStringAsFixed(0)}',
+        imagePath: design.imagePath,
+      ),
+    );
+  }
+
+  Future<int?> _promptSellingPrice() async {
+    final controller = TextEditingController();
+    final result = await showDialog<int>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Enter Selling Price'),
+        content: TextField(
+          controller: controller,
+          keyboardType: TextInputType.number,
+          decoration: const InputDecoration(
+            prefixText: '₹',
+            labelText: 'Selling Price',
+          ),
+        ),
+        actions: [
+          TextButton(
+            onPressed: () => Navigator.pop(context),
+            child: const Text('Cancel'),
+          ),
+          FilledButton(
+            onPressed: () {
+              final value = int.tryParse(controller.text.trim()) ?? 0;
+              if (value <= 0) {
+                ScaffoldMessenger.of(this.context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please enter the selling amount.'),
+                  ),
+                );
+                return;
+              }
+              Navigator.pop(context, value * 100);
+            },
+            child: const Text('Continue'),
+          ),
+        ],
+      ),
+    );
+    return result;
+  }
+
+  void _showDesignActions(BuildContext context, DesignRecord design) {
+    final l10n = AppLocalizations.of(context)!;
     showModalBottomSheet(
       context: context,
       useSafeArea: true,
@@ -371,30 +387,38 @@ class _MyDesignsScreenState extends State<MyDesignsScreen> {
           children: [
             ListTile(
               leading: const Icon(Icons.edit_rounded),
-              title: const Text('Edit'),
-              onTap: () => Navigator.pop(context),
-            ),
-            ListTile(
-              leading: const Icon(Icons.content_copy_rounded),
-              title: const Text('Duplicate'),
-              onTap: () => Navigator.pop(context),
-            ),
-            ListTile(
-              leading: const Icon(Icons.share_rounded),
-              title: const Text('Share'),
-              onTap: () => Navigator.pop(context),
-            ),
-            ListTile(
-              leading: const Icon(Icons.delete_rounded),
-              title: const Text('Delete'),
-              onTap: () => Navigator.pop(context),
+              title: Text(l10n.edit),
+              onTap: () {
+                Navigator.pop(context);
+                _showDesignFormDialog(existing: design);
+              },
             ),
             ListTile(
               leading: Icon(
                 design.isFavorite ? Icons.favorite : Icons.favorite_border,
               ),
-              title: const Text('Favourite'),
-              onTap: () => Navigator.pop(context),
+              title: Text(l10n.favourite),
+              onTap: () {
+                Navigator.pop(context);
+                context.read<DesignProvider>().toggleFavourite(design);
+              },
+            ),
+            ListTile(
+              leading: const Icon(Icons.delete_rounded),
+              title: Text(l10n.delete),
+              onTap: () async {
+                Navigator.pop(context);
+                final ok = await context
+                    .read<DesignProvider>()
+                    .deleteDesign(design.id);
+                if (!mounted) return;
+                ScaffoldMessenger.of(this.context).showSnackBar(
+                  SnackBar(
+                    content:
+                        Text(ok ? 'Design deleted' : 'Failed to delete design'),
+                  ),
+                );
+              },
             ),
           ],
         ),
@@ -420,8 +444,14 @@ class _MyDesignsScreenState extends State<MyDesignsScreen> {
                 'Take Photo',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
-              onTap: () {
+              onTap: () async {
                 Navigator.pop(context);
+                final image = await ImagePicker().pickImage(
+                  source: ImageSource.camera,
+                  imageQuality: 85,
+                );
+                if (!mounted || image == null) return;
+                await _showDesignFormDialog(initialImagePath: image.path);
               },
             ),
             const Divider(),
@@ -431,8 +461,27 @@ class _MyDesignsScreenState extends State<MyDesignsScreen> {
                 'Choose from Gallery',
                 style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
               ),
-              onTap: () {
+              onTap: () async {
                 Navigator.pop(context);
+                final image = await ImagePicker().pickImage(
+                  source: ImageSource.gallery,
+                  imageQuality: 85,
+                );
+                if (!mounted || image == null) return;
+                await _showDesignFormDialog(initialImagePath: image.path);
+              },
+            ),
+            const Divider(),
+            ListTile(
+              leading: const Icon(Icons.collections, size: 32),
+              title: const Text(
+                'Bulk Import',
+                style: TextStyle(fontSize: 18, fontWeight: FontWeight.bold),
+              ),
+              subtitle: const Text('Select multiple images (up to 100)'),
+              onTap: () async {
+                Navigator.pop(context);
+                await _startBulkImport();
               },
             ),
           ],
@@ -441,44 +490,649 @@ class _MyDesignsScreenState extends State<MyDesignsScreen> {
     );
   }
 
-  Widget _buildFilterChip(String label, String filterType) {
-    return AppChip(
-      label: label,
-      isSelected: false,
-      onTap: () {
-        Navigator.push(
-          context,
-          MaterialPageRoute(
-            builder: (context) => FilteredDesignsScreen(
-              filterType: filterType,
-              filterValue: label,
-              title: '$label Designs',
-            ),
-          ),
+  Future<void> _startBulkImport() async {
+    final images = await ImagePicker().pickMultiImage(imageQuality: 85);
+    if (!mounted || images.isEmpty) return;
+
+    final selectedPaths = images.map((image) => image.path).toList();
+    List<String> importPaths = selectedPaths;
+    if (selectedPaths.length > 100) {
+      importPaths = selectedPaths.take(100).toList();
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text('Only first 100 images will be imported.'),
+        ),
+      );
+    }
+
+    final payload = await Navigator.of(context).push<_BulkImportPayload>(
+      MaterialPageRoute(
+        fullscreenDialog: true,
+        builder: (context) => _BulkImportReviewScreen(imagePaths: importPaths),
+      ),
+    );
+    if (!mounted || payload == null) return;
+
+    final provider = context.read<DesignProvider>();
+    final success = await provider.bulkImportDesigns(
+      imagePaths: payload.imagePaths,
+      sellingPricePaise: payload.sellingPricePaise,
+      flowers: payload.flowers,
+      occasion: payload.occasion,
+      color: payload.color,
+      collection: payload.collection,
+      notes: payload.notes,
+    );
+    if (!mounted) return;
+
+    ScaffoldMessenger.of(context).showSnackBar(
+      SnackBar(
+        content: Text(
+          success
+              ? 'Imported ${payload.imagePaths.length} designs'
+              : (provider.error ?? 'Bulk import failed'),
+        ),
+      ),
+    );
+  }
+
+  Future<void> _showFilterSheet(BuildContext context) async {
+    final provider = context.read<DesignProvider>();
+    final flowerController =
+        TextEditingController(text: provider.flowerFilter ?? '');
+    final occasionController =
+        TextEditingController(text: provider.occasionFilter ?? '');
+    final colorController =
+        TextEditingController(text: provider.colorFilter ?? '');
+    String status = provider.statusFilter ?? 'all';
+    bool? favourite = provider.favouriteFilter;
+    String priceRange =
+        _priceRangeKey(provider.minPricePaise, provider.maxPricePaise);
+
+    await showModalBottomSheet<void>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) {
+        return StatefulBuilder(
+          builder: (context, setSheetState) {
+            return Padding(
+              padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+              child: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      AppLocalizations.of(context)!.filters,
+                      style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+                    const SizedBox(height: 12),
+                    TextField(
+                      controller: flowerController,
+                      decoration: const InputDecoration(labelText: 'Flower'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: occasionController,
+                      decoration: const InputDecoration(labelText: 'Occasion'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: colorController,
+                      decoration: const InputDecoration(labelText: 'Color'),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: status,
+                      items: const [
+                        DropdownMenuItem(
+                            value: 'all', child: Text('All Status')),
+                        DropdownMenuItem(
+                          value: 'needs_review',
+                          child: Text('Needs Review'),
+                        ),
+                        DropdownMenuItem(value: 'ready', child: Text('Ready')),
+                      ],
+                      onChanged: (value) =>
+                          setSheetState(() => status = value ?? 'all'),
+                      decoration: const InputDecoration(labelText: 'Status'),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: priceRange,
+                      items: const [
+                        DropdownMenuItem(
+                            value: 'all', child: Text('All Prices')),
+                        DropdownMenuItem(
+                            value: 'lt500', child: Text('Under ₹500')),
+                        DropdownMenuItem(
+                            value: '500_1000', child: Text('₹500 - ₹1000')),
+                        DropdownMenuItem(
+                            value: '1000_2000', child: Text('₹1000 - ₹2000')),
+                        DropdownMenuItem(
+                            value: 'gt2000', child: Text('Above ₹2000')),
+                      ],
+                      onChanged: (value) =>
+                          setSheetState(() => priceRange = value ?? 'all'),
+                      decoration: const InputDecoration(labelText: 'Price'),
+                    ),
+                    const SizedBox(height: 12),
+                    DropdownButtonFormField<String>(
+                      initialValue: favourite == null
+                          ? 'all'
+                          : (favourite! ? 'yes' : 'no'),
+                      items: const [
+                        DropdownMenuItem(value: 'all', child: Text('All')),
+                        DropdownMenuItem(
+                            value: 'yes', child: Text('Favourite only')),
+                        DropdownMenuItem(
+                            value: 'no', child: Text('Non-favourite only')),
+                      ],
+                      onChanged: (value) {
+                        setSheetState(() {
+                          if (value == 'yes') favourite = true;
+                          if (value == 'no') favourite = false;
+                          if (value == 'all') favourite = null;
+                        });
+                      },
+                      decoration: const InputDecoration(labelText: 'Favourite'),
+                    ),
+                    const SizedBox(height: 16),
+                    Row(
+                      children: [
+                        Expanded(
+                          child: OutlinedButton(
+                            onPressed: () async {
+                              await provider.clearFilters();
+                              if (!context.mounted) return;
+                              Navigator.pop(context);
+                            },
+                            child: const Text('Clear'),
+                          ),
+                        ),
+                        const SizedBox(width: 10),
+                        Expanded(
+                          child: FilledButton(
+                            onPressed: () async {
+                              final range = _rangeForKey(priceRange);
+                              await provider.setFilters(
+                                flower: flowerController.text,
+                                occasion: occasionController.text,
+                                color: colorController.text,
+                                status: status,
+                                favourite: favourite,
+                                minPricePaise: range.$1,
+                                maxPricePaise: range.$2,
+                              );
+                              if (!context.mounted) return;
+                              Navigator.pop(context);
+                            },
+                            child: const Text('Apply Filters'),
+                          ),
+                        ),
+                      ],
+                    ),
+                  ],
+                ),
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  String _priceRangeKey(int? min, int? max) {
+    if (min == null && max == null) return 'all';
+    if (min == null && max == 50000) return 'lt500';
+    if (min == 50000 && max == 100000) return '500_1000';
+    if (min == 100000 && max == 200000) return '1000_2000';
+    if (min == 200000 && max == null) return 'gt2000';
+    return 'all';
+  }
+
+  (int?, int?) _rangeForKey(String key) {
+    switch (key) {
+      case 'lt500':
+        return (null, 50000);
+      case '500_1000':
+        return (50000, 100000);
+      case '1000_2000':
+        return (100000, 200000);
+      case 'gt2000':
+        return (200000, null);
+      default:
+        return (null, null);
+    }
+  }
+
+  Future<void> _showDesignFormDialog({
+    DesignRecord? existing,
+    String? initialImagePath,
+  }) async {
+    final designProvider = context.read<DesignProvider>();
+    final descriptionController =
+        TextEditingController(text: existing?.description ?? '');
+    final priceController = TextEditingController(
+      text: existing?.sellingPricePaise == null
+          ? ''
+          : (existing!.sellingPricePaise! / 100).toStringAsFixed(0),
+    );
+    final flowersController =
+        TextEditingController(text: existing?.flowers ?? '');
+    final occasionController =
+        TextEditingController(text: existing?.occasion ?? '');
+    final colorController = TextEditingController(text: existing?.color ?? '');
+    final collectionController =
+        TextEditingController(text: existing?.collection ?? '');
+    final notesController = TextEditingController(text: existing?.notes ?? '');
+
+    String? imagePath = existing?.imagePath ?? initialImagePath;
+    bool removeImage = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            Future<void> pickImage(ImageSource source) async {
+              final image = await ImagePicker().pickImage(
+                source: source,
+                imageQuality: 85,
+              );
+              if (image == null) return;
+              setDialogState(() {
+                imagePath = image.path;
+                removeImage = false;
+              });
+            }
+
+            return AlertDialog(
+              title: Text(existing == null ? 'Add Design' : 'Edit Design'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Container(
+                      height: 140,
+                      width: double.infinity,
+                      decoration: BoxDecoration(
+                        borderRadius: BorderRadius.circular(12),
+                        color: Colors.grey.shade200,
+                      ),
+                      clipBehavior: Clip.antiAlias,
+                      child: imagePath != null && !removeImage
+                          ? Image.file(
+                              File(imagePath!),
+                              fit: BoxFit.cover,
+                              errorBuilder: (context, error, stackTrace) {
+                                return const Center(
+                                    child: Text('Image unavailable'));
+                              },
+                            )
+                          : const Center(child: Icon(Icons.photo, size: 40)),
+                    ),
+                    const SizedBox(height: 8),
+                    Wrap(
+                      spacing: 8,
+                      children: [
+                        OutlinedButton.icon(
+                          onPressed: () => pickImage(ImageSource.camera),
+                          icon: const Icon(Icons.camera_alt),
+                          label: const Text('Camera'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () => pickImage(ImageSource.gallery),
+                          icon: const Icon(Icons.photo_library),
+                          label: const Text('Gallery'),
+                        ),
+                        OutlinedButton.icon(
+                          onPressed: () {
+                            setDialogState(() {
+                              imagePath = null;
+                              removeImage = true;
+                            });
+                          },
+                          icon: const Icon(Icons.delete_outline),
+                          label: const Text('Remove'),
+                        ),
+                      ],
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: descriptionController,
+                      decoration:
+                          const InputDecoration(labelText: 'Description *'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: priceController,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Selling Price *',
+                        prefixText: '₹',
+                      ),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: flowersController,
+                      decoration: const InputDecoration(labelText: 'Flowers'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: occasionController,
+                      decoration: const InputDecoration(labelText: 'Occasion'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: colorController,
+                      decoration: const InputDecoration(labelText: 'Color'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: collectionController,
+                      decoration:
+                          const InputDecoration(labelText: 'Collection'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: notesController,
+                      maxLines: 2,
+                      decoration: const InputDecoration(labelText: 'Notes'),
+                    ),
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () async {
+                    final description = descriptionController.text.trim();
+                    final amount =
+                        int.tryParse(priceController.text.trim()) ?? 0;
+
+                    if (imagePath == null && existing == null) {
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        const SnackBar(
+                            content: Text('Please add design image.')),
+                      );
+                      return;
+                    }
+                    if (description.isEmpty) {
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        const SnackBar(
+                            content: Text('Please enter description.')),
+                      );
+                      return;
+                    }
+                    if (amount <= 0) {
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        const SnackBar(
+                            content: Text('Please enter the selling amount.')),
+                      );
+                      return;
+                    }
+
+                    bool success;
+                    if (existing == null) {
+                      success = await designProvider.createDesign(
+                        imagePath: imagePath,
+                        description: description,
+                        sellingPricePaise: amount * 100,
+                        flowers: flowersController.text,
+                        occasion: occasionController.text,
+                        color: colorController.text,
+                        collection: collectionController.text,
+                        notes: notesController.text,
+                      );
+                    } else {
+                      success = await designProvider.updateDesign(
+                        id: existing.id,
+                        description: description,
+                        sellingPricePaise: amount * 100,
+                        flowers: flowersController.text,
+                        occasion: occasionController.text,
+                        color: colorController.text,
+                        collection: collectionController.text,
+                        notes: notesController.text,
+                        replaceImagePath:
+                            imagePath != null && imagePath != existing.imagePath
+                                ? imagePath
+                                : null,
+                        removeImage: removeImage,
+                      );
+                    }
+
+                    if (!mounted) return;
+                    if (success) {
+                      if (dialogContext.mounted) {
+                        Navigator.pop(dialogContext);
+                      }
+                    } else {
+                      if (!mounted) return;
+                      ScaffoldMessenger.of(this.context).showSnackBar(
+                        SnackBar(
+                          content: Text(
+                            designProvider.error ?? 'Could not save design',
+                          ),
+                        ),
+                      );
+                    }
+                  },
+                  child: const Text('Save'),
+                ),
+              ],
+            );
+          },
         );
       },
     );
   }
 }
 
-class _DesignItem {
-  final String id;
-  final String occasion;
+class SelectedDesign {
+  final String designId;
+  final String description;
   final String price;
-  final String image;
-  final String flower;
-  final String color;
-  final bool isFavorite;
-  final int photoCount;
+  final String? imagePath;
 
-  const _DesignItem({
-    required this.id,
-    required this.occasion,
+  const SelectedDesign({
+    required this.designId,
+    required this.description,
     required this.price,
-    required this.image,
-    required this.flower,
-    required this.color,
-    required this.isFavorite,
-    required this.photoCount,
+    this.imagePath,
   });
+}
+
+class _BulkImportPayload {
+  const _BulkImportPayload({
+    required this.imagePaths,
+    required this.sellingPricePaise,
+    required this.flowers,
+    required this.occasion,
+    required this.color,
+    required this.collection,
+    required this.notes,
+  });
+
+  final List<String> imagePaths;
+  final int? sellingPricePaise;
+  final String? flowers;
+  final String? occasion;
+  final String? color;
+  final String? collection;
+  final String? notes;
+}
+
+class _BulkImportReviewScreen extends StatefulWidget {
+  const _BulkImportReviewScreen({required this.imagePaths});
+
+  final List<String> imagePaths;
+
+  @override
+  State<_BulkImportReviewScreen> createState() =>
+      _BulkImportReviewScreenState();
+}
+
+class _BulkImportReviewScreenState extends State<_BulkImportReviewScreen> {
+  final TextEditingController _flowersController = TextEditingController();
+  final TextEditingController _occasionController = TextEditingController();
+  final TextEditingController _colorController = TextEditingController();
+  final TextEditingController _collectionController = TextEditingController();
+  final TextEditingController _notesController = TextEditingController();
+  final TextEditingController _priceController = TextEditingController();
+
+  @override
+  void dispose() {
+    _flowersController.dispose();
+    _occasionController.dispose();
+    _colorController.dispose();
+    _collectionController.dispose();
+    _notesController.dispose();
+    _priceController.dispose();
+    super.dispose();
+  }
+
+  @override
+  Widget build(BuildContext context) {
+    return Scaffold(
+      appBar: AppBar(title: const Text('Import Review')),
+      body: SafeArea(
+        child: Column(
+          children: [
+            Padding(
+              padding: const EdgeInsets.fromLTRB(16, 12, 16, 8),
+              child: Row(
+                children: [
+                  Text(
+                    '${widget.imagePaths.length} images selected',
+                    style: Theme.of(context).textTheme.titleMedium,
+                  ),
+                  const Spacer(),
+                  const Text('Apply to all'),
+                ],
+              ),
+            ),
+            SizedBox(
+              height: 120,
+              child: GridView.builder(
+                padding: const EdgeInsets.symmetric(horizontal: 16),
+                scrollDirection: Axis.horizontal,
+                gridDelegate: const SliverGridDelegateWithFixedCrossAxisCount(
+                  crossAxisCount: 1,
+                  mainAxisSpacing: 8,
+                  childAspectRatio: 1,
+                ),
+                itemCount: widget.imagePaths.length,
+                itemBuilder: (context, index) {
+                  return ClipRRect(
+                    borderRadius: BorderRadius.circular(12),
+                    child: Image.file(
+                      File(widget.imagePaths[index]),
+                      fit: BoxFit.cover,
+                    ),
+                  );
+                },
+              ),
+            ),
+            Expanded(
+              child: SingleChildScrollView(
+                padding: const EdgeInsets.fromLTRB(16, 12, 16, 16),
+                child: Column(
+                  children: [
+                    TextField(
+                      controller: _flowersController,
+                      decoration: const InputDecoration(labelText: 'Flowers'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _occasionController,
+                      decoration: const InputDecoration(labelText: 'Occasion'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _colorController,
+                      decoration: const InputDecoration(labelText: 'Color'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _collectionController,
+                      decoration:
+                          const InputDecoration(labelText: 'Collection'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _notesController,
+                      maxLines: 2,
+                      decoration: const InputDecoration(labelText: 'Notes'),
+                    ),
+                    const SizedBox(height: 8),
+                    TextField(
+                      controller: _priceController,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Selling Price (optional)',
+                        prefixText: '₹',
+                      ),
+                    ),
+                    const SizedBox(height: 16),
+                    SizedBox(
+                      width: double.infinity,
+                      child: FilledButton(
+                        onPressed: () {
+                          final amountRaw = _priceController.text.trim();
+                          final amount = amountRaw.isEmpty
+                              ? null
+                              : int.tryParse(amountRaw);
+
+                          if (amountRaw.isNotEmpty &&
+                              (amount == null || amount <= 0)) {
+                            ScaffoldMessenger.of(context).showSnackBar(
+                              const SnackBar(
+                                content: Text(
+                                    'Enter a valid optional price or leave it blank.'),
+                              ),
+                            );
+                            return;
+                          }
+
+                          Navigator.pop(
+                            context,
+                            _BulkImportPayload(
+                              imagePaths: widget.imagePaths,
+                              sellingPricePaise:
+                                  amount == null ? null : amount * 100,
+                              flowers: _valueOrNull(_flowersController.text),
+                              occasion: _valueOrNull(_occasionController.text),
+                              color: _valueOrNull(_colorController.text),
+                              collection:
+                                  _valueOrNull(_collectionController.text),
+                              notes: _valueOrNull(_notesController.text),
+                            ),
+                          );
+                        },
+                        child: const Text('Import All'),
+                      ),
+                    ),
+                  ],
+                ),
+              ),
+            ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  String? _valueOrNull(String value) {
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? null : trimmed;
+  }
 }

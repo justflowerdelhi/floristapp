@@ -1,5 +1,23 @@
+import 'dart:io';
+
 import 'package:flutter/material.dart';
+import 'package:image_picker/image_picker.dart';
+import 'package:path/path.dart' as p;
+import 'package:provider/provider.dart';
+import 'package:url_launcher/url_launcher.dart';
+
+import '../l10n/app_localizations.dart';
+import '../managers/business_settings_manager.dart';
+import '../models/payment_split.dart';
+import '../models/walk_in_enums.dart';
+import '../models/walk_in_line_item.dart';
+import '../models/walk_in_session.dart';
+import '../providers/design_provider.dart';
+import '../providers/walk_in_session_provider.dart';
+import '../utils/locale_formatter.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/product_picker_sheet.dart';
+import 'my_designs_screen.dart';
 
 class DeliveryScreen extends StatefulWidget {
   const DeliveryScreen({super.key});
@@ -9,20 +27,63 @@ class DeliveryScreen extends StatefulWidget {
 }
 
 class _DeliveryScreenState extends State<DeliveryScreen> {
+  static const FulfilmentType _fulfilmentType = FulfilmentType.delivery;
+  static const String _deliveryChargeSource = 'delivery_charge';
+
+  final BusinessSettingsManager _businessSettingsManager =
+      BusinessSettingsManager();
   final List<_ProductItem> _products = [];
-  final TextEditingController _recipientPhoneController = TextEditingController();
-  final TextEditingController _recipientNameController = TextEditingController();
+  final TextEditingController _recipientPhoneController =
+      TextEditingController();
+  final TextEditingController _recipientNameController =
+      TextEditingController();
   final TextEditingController _addressController = TextEditingController();
   final TextEditingController _pinCodeController = TextEditingController();
   final TextEditingController _landmarkController = TextEditingController();
   final TextEditingController _cardMessageController = TextEditingController();
-  final TextEditingController _specialInstructionsController = TextEditingController();
+  final TextEditingController _specialInstructionsController =
+      TextEditingController();
+  final TextEditingController _deliveryChargeController =
+      TextEditingController();
   final TextEditingController _senderPhoneController = TextEditingController();
   final TextEditingController _senderNameController = TextEditingController();
   String? _selectedPayment;
   DateTime? _deliveryDate;
-  TimeOfDay? _deliveryTime;
+  String? _selectedDeliverySlot;
+  TimeOfDay? _customDeliveryTime;
   _CustomerInfo? _customerInfo;
+  bool _gstRegistered = true;
+  int _defaultDeliveryChargePaise = 0;
+  String _shopName = 'My Flower Shop';
+  String _businessPhone = '';
+  String _businessAddress = '';
+
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      _loadBusinessSettings();
+      _loadDraftSession();
+    });
+  }
+
+  Future<void> _loadBusinessSettings() async {
+    final settings = await _businessSettingsManager.load();
+    if (!mounted) return;
+
+    setState(() {
+      _gstRegistered = settings.gstRegistered;
+      _defaultDeliveryChargePaise = settings.defaultDeliveryChargePaise;
+      _shopName = settings.shopName;
+      _businessPhone = settings.phone;
+      _businessAddress = settings.address;
+      if (_deliveryChargeController.text.trim().isEmpty) {
+        _deliveryChargeController.text =
+            (_defaultDeliveryChargePaise / 100).toStringAsFixed(0);
+      }
+      _upsertDeliveryChargeLine();
+    });
+  }
 
   @override
   void dispose() {
@@ -33,41 +94,125 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     _landmarkController.dispose();
     _cardMessageController.dispose();
     _specialInstructionsController.dispose();
+    _deliveryChargeController.dispose();
     _senderPhoneController.dispose();
     _senderNameController.dispose();
     super.dispose();
   }
 
-  double get _subtotal {
-    return _products.fold(0.0, (sum, product) {
-      final price = double.parse(product.price.replaceAll('₹', '').replaceAll(',', ''));
-      return sum + (price * product.quantity);
+  int get _subtotalPaise {
+    return _products.fold(0, (sum, product) {
+      final unitPaise = _parseCurrencyToPaise(product.price);
+      return sum + (unitPaise * product.quantity);
     });
   }
 
-  double get _gstAmount {
-    return _products.fold(0.0, (sum, product) {
-      final price = double.parse(product.price.replaceAll('₹', '').replaceAll(',', ''));
-      final gst = (price * product.gstPercent) / 100;
-      return sum + (gst * product.quantity);
+  int get _gstAmountPaise {
+    if (!_gstRegistered) {
+      return 0;
+    }
+    return _products.fold(0, (sum, product) {
+      final unitPaise = _parseCurrencyToPaise(product.price);
+      final lineSubtotal = unitPaise * product.quantity;
+      final gst = (lineSubtotal * product.gstPercent) ~/ 100;
+      return sum + gst;
     });
   }
 
-  double get _totalAmount {
-    return _subtotal + _gstAmount;
+  int get _totalAmountPaise {
+    return _subtotalPaise + _gstAmountPaise;
+  }
+
+  Future<void> _loadDraftSession() async {
+    final provider = context.read<WalkInSessionProvider>();
+    await provider.initialize(_fulfilmentType);
+    final session = provider.session;
+
+    if (!mounted) return;
+    setState(() {
+      _products
+        ..clear()
+        ..addAll(
+          session.lines.map(
+            (line) => _ProductItem(
+              productId: line.productId,
+              trackInventory: line.productId != null,
+              designId: line.description,
+              quantity: line.quantity,
+              price: _formatPaise(context, line.unitPricePaise),
+              unit: 'Piece',
+              discount: line.discountPaise > 0
+                  ? _formatPaise(context, line.discountPaise)
+                  : null,
+              gstPercent: line.gstPercent,
+              source: line.source,
+            ),
+          ),
+        );
+
+      _senderPhoneController.text = session.customerPhone;
+      _senderNameController.text = session.customerName;
+      _recipientNameController.text = session.recipientName;
+      _recipientPhoneController.text = session.recipientPhone;
+      _addressController.text = session.deliveryAddress;
+      _pinCodeController.text = session.deliveryPincode;
+      _landmarkController.text = session.deliveryLandmark;
+      _cardMessageController.text = session.cardMessage;
+      _specialInstructionsController.text = session.specialInstructions;
+      _deliveryDate = session.scheduledAt;
+      if (session.deliverySlot.startsWith('custom_')) {
+        _selectedDeliverySlot = 'custom';
+        final raw = session.deliverySlot.replaceFirst('custom_', '');
+        final parts = raw.split(':');
+        if (parts.length == 2) {
+          final hour = int.tryParse(parts[0]);
+          final minute = int.tryParse(parts[1]);
+          if (hour != null && minute != null) {
+            _customDeliveryTime = TimeOfDay(hour: hour, minute: minute);
+          }
+        }
+      } else {
+        _selectedDeliverySlot = session.deliverySlot.trim().isEmpty
+            ? _inferSlotFromDateTime(session.scheduledAt)
+            : session.deliverySlot;
+      }
+      if (_selectedDeliverySlot == 'custom' && session.scheduledAt != null) {
+        _customDeliveryTime = TimeOfDay.fromDateTime(session.scheduledAt!);
+      }
+
+      final chargeLine =
+          _products.where((item) => item.source == _deliveryChargeSource);
+      if (chargeLine.isNotEmpty) {
+        _deliveryChargeController.text = chargeLine.first.price
+            .replaceAll('₹', '')
+            .replaceAll(',', '')
+            .trim();
+      } else if (_deliveryChargeController.text.trim().isEmpty) {
+        _deliveryChargeController.text =
+            (_defaultDeliveryChargePaise / 100).toStringAsFixed(0);
+        _upsertDeliveryChargeLine();
+      }
+
+      if (session.payments.length == 1) {
+        _selectedPayment = _paymentToLabel(session.payments.first.method);
+      } else if (session.payments.length > 1) {
+        _selectedPayment = 'Mixed';
+      }
+    });
   }
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
+    final l10n = AppLocalizations.of(context)!;
 
     return Scaffold(
       appBar: AppBar(
-        title: const Text('Delivery'),
+        title: Text(l10n.delivery),
         actions: [
           TextButton(
-            onPressed: () => _saveDraft(context),
-            child: const Text('Save Draft'),
+            onPressed: _saveDraft,
+            child: Text(l10n.saveDraft),
           ),
         ],
       ),
@@ -79,31 +224,31 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               child: Column(
                 crossAxisAlignment: CrossAxisAlignment.start,
                 children: [
-                  _buildProductSection(colorScheme),
+                  _buildProductSection(colorScheme, l10n),
                   const SizedBox(height: 8),
-                  _buildDeliveryInfoSection(colorScheme),
+                  _buildDeliveryInfoSection(colorScheme, l10n),
                   const SizedBox(height: 8),
-                  _buildSenderSection(colorScheme),
+                  _buildSenderSection(colorScheme, l10n),
                   const SizedBox(height: 8),
-                  _buildPaymentSection(colorScheme),
+                  _buildPaymentSection(colorScheme, l10n),
                   const SizedBox(height: 40),
                 ],
               ),
             ),
           ),
-          _buildBottomSummary(colorScheme),
+          _buildBottomSummary(colorScheme, l10n),
         ],
       ),
     );
   }
 
-  Widget _buildProductSection(ColorScheme colorScheme) {
+  Widget _buildProductSection(ColorScheme colorScheme, AppLocalizations l10n) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Products',
-          style: TextStyle(
+        Text(
+          l10n.products,
+          style: const TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
           ),
@@ -118,20 +263,61 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               child: Column(
                 children: [
                   Row(
+                    crossAxisAlignment: CrossAxisAlignment.start,
                     children: [
-                      Expanded(
-                        child: Text(
-                          product.designId,
-                          style: const TextStyle(
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
+                      if (product.attachmentPath != null &&
+                          product.attachmentPath!.isNotEmpty) ...[
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(8),
+                          child: Image.file(
+                            File(product.attachmentPath!),
+                            width: 52,
+                            height: 52,
+                            fit: BoxFit.cover,
+                            errorBuilder: (context, error, stackTrace) {
+                              return Container(
+                                width: 52,
+                                height: 52,
+                                color: Colors.grey.shade200,
+                                alignment: Alignment.center,
+                                child: const Icon(Icons.image_not_supported),
+                              );
+                            },
                           ),
+                        ),
+                        const SizedBox(width: 10),
+                      ],
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              product.designId,
+                              style: const TextStyle(
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              _quantityUnitLabel(product),
+                              style: TextStyle(
+                                color: Colors.grey.shade600,
+                                fontSize: 12,
+                              ),
+                            ),
+                          ],
                         ),
                       ),
                       IconButton(
                         icon: const Icon(Icons.close, size: 18),
                         onPressed: () {
-                          setState(() => _products.removeAt(index));
+                          setState(() {
+                            final removed = _products.removeAt(index);
+                            if (removed.source == _deliveryChargeSource) {
+                              _deliveryChargeController.text = '0';
+                            }
+                          });
                         },
                       ),
                     ],
@@ -153,13 +339,35 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                       ),
                     ],
                   ),
+                  const SizedBox(height: 4),
+                  Row(
+                    children: [
+                      Expanded(
+                        child: Text(
+                          'Rate ${product.price}',
+                          style: TextStyle(
+                            color: Colors.grey.shade600,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ),
+                      Text(
+                        'Amount ${_formatPaise(context, _parseCurrencyToPaise(product.price) * product.quantity)}',
+                        style: TextStyle(
+                          color: Colors.grey.shade700,
+                          fontSize: 12,
+                          fontWeight: FontWeight.w600,
+                        ),
+                      ),
+                    ],
+                  ),
                   if (product.discount != null) ...[
                     const SizedBox(height: 4),
                     Row(
                       children: [
-                        const Text(
-                          'Discount: ',
-                          style: TextStyle(fontSize: 11),
+                        Text(
+                          l10n.discountLabel,
+                          style: const TextStyle(fontSize: 11),
                         ),
                         Text(
                           product.discount!,
@@ -181,7 +389,9 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
         OutlinedButton.icon(
           onPressed: () => _showAddProductOptions(context),
           icon: const Icon(Icons.add),
-          label: const Text('Add Another Product'),
+          label: Text(
+            _products.isEmpty ? 'Add Product to cart' : l10n.addAnotherProduct,
+          ),
           style: OutlinedButton.styleFrom(
             minimumSize: const Size.fromHeight(44),
           ),
@@ -199,7 +409,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           onPressed: product.quantity > 1
               ? () {
                   setState(() {
-                    _products[index] = product.copyWith(quantity: product.quantity - 1);
+                    _products[index] =
+                        product.copyWith(quantity: product.quantity - 1);
                   });
                 }
               : null,
@@ -227,7 +438,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           icon: const Icon(Icons.add),
           onPressed: () {
             setState(() {
-              _products[index] = product.copyWith(quantity: product.quantity + 1);
+              _products[index] =
+                  product.copyWith(quantity: product.quantity + 1);
             });
           },
           style: IconButton.styleFrom(
@@ -238,13 +450,14 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     );
   }
 
-  Widget _buildDeliveryInfoSection(ColorScheme colorScheme) {
+  Widget _buildDeliveryInfoSection(
+      ColorScheme colorScheme, AppLocalizations l10n) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Delivery Information',
-          style: TextStyle(
+        Text(
+          l10n.deliveryInfo,
+          style: const TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
           ),
@@ -256,24 +469,26 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               TextField(
                 controller: _recipientNameController,
                 decoration: InputDecoration(
-                  labelText: 'Recipient Name',
+                  labelText: l10n.recipientName,
                   prefixIcon: const Icon(Icons.person),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+                  contentPadding:
+                      const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
                 ),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: _recipientPhoneController,
                 decoration: InputDecoration(
-                  labelText: 'Recipient Phone',
+                  labelText: l10n.recipientPhone,
                   prefixIcon: const Icon(Icons.phone),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+                  contentPadding:
+                      const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
                 ),
                 keyboardType: TextInputType.phone,
               ),
@@ -281,12 +496,13 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               TextField(
                 controller: _addressController,
                 decoration: InputDecoration(
-                  labelText: 'Address',
+                  labelText: l10n.address,
                   prefixIcon: const Icon(Icons.location_on),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+                  contentPadding:
+                      const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
                 ),
                 maxLines: 2,
               ),
@@ -294,12 +510,13 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               TextField(
                 controller: _pinCodeController,
                 decoration: InputDecoration(
-                  labelText: 'PIN Code',
+                  labelText: l10n.pinCode,
                   prefixIcon: const Icon(Icons.pin_drop),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+                  contentPadding:
+                      const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
                 ),
                 keyboardType: TextInputType.number,
                 maxLength: 6,
@@ -308,22 +525,25 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               TextField(
                 controller: _landmarkController,
                 decoration: InputDecoration(
-                  labelText: 'Landmark (Optional)',
+                  labelText: '${l10n.landmark} (${l10n.optional})',
                   prefixIcon: const Icon(Icons.near_me),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+                  contentPadding:
+                      const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
                 ),
               ),
               const SizedBox(height: 8),
               ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                leading: Icon(Icons.calendar_today, color: colorScheme.primary, size: 20),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                leading: Icon(Icons.calendar_today,
+                    color: colorScheme.primary, size: 20),
                 title: Text(
                   _deliveryDate != null
                       ? '${_deliveryDate!.day}/${_deliveryDate!.month}/${_deliveryDate!.year}'
-                      : 'Delivery Date',
+                      : l10n.deliveryDate,
                   style: const TextStyle(fontSize: 14),
                 ),
                 trailing: const Icon(Icons.chevron_right, size: 20),
@@ -331,27 +551,68 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               ),
               const Divider(height: 1),
               ListTile(
-                contentPadding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-                leading: Icon(Icons.access_time, color: colorScheme.primary, size: 20),
+                contentPadding:
+                    const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
+                leading: Icon(Icons.access_time,
+                    color: colorScheme.primary, size: 20),
                 title: Text(
-                  _deliveryTime != null
-                      ? '${_deliveryTime!.hour}:${_deliveryTime!.minute.toString().padLeft(2, '0')}'
-                      : 'Preferred Time',
+                  _selectedDeliverySlot == null
+                      ? l10n.deliveryTime
+                      : _deliverySlotDisplay(_selectedDeliverySlot!),
                   style: const TextStyle(fontSize: 14),
                 ),
                 trailing: const Icon(Icons.chevron_right, size: 20),
-                onTap: () => _selectDeliveryTime(context),
+                onTap: () => _selectDeliverySlot(context),
+              ),
+              if (_selectedDeliverySlot == 'custom')
+                Column(
+                  children: [
+                    const Divider(height: 1),
+                    ListTile(
+                      contentPadding: const EdgeInsets.symmetric(
+                          horizontal: 8, vertical: 4),
+                      leading: Icon(Icons.schedule,
+                          color: colorScheme.primary, size: 20),
+                      title: Text(
+                        _customDeliveryTime == null
+                            ? 'Select Custom Time'
+                            : '${_customDeliveryTime!.hour}:${_customDeliveryTime!.minute.toString().padLeft(2, '0')}',
+                        style: const TextStyle(fontSize: 14),
+                      ),
+                      trailing: const Icon(Icons.chevron_right, size: 20),
+                      onTap: () => _selectCustomDeliveryTime(context),
+                    ),
+                  ],
+                ),
+              const SizedBox(height: 8),
+              TextField(
+                controller: _deliveryChargeController,
+                keyboardType: TextInputType.number,
+                decoration: InputDecoration(
+                  labelText: 'Delivery Charge',
+                  prefixIcon: const Icon(Icons.local_shipping),
+                  prefixText: '₹',
+                  border: OutlineInputBorder(
+                    borderRadius: BorderRadius.circular(12),
+                  ),
+                  contentPadding:
+                      const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+                ),
+                onChanged: (_) {
+                  setState(_upsertDeliveryChargeLine);
+                },
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: _cardMessageController,
                 decoration: InputDecoration(
-                  labelText: 'Card Message',
+                  labelText: l10n.cardMessage,
                   prefixIcon: const Icon(Icons.card_giftcard),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+                  contentPadding:
+                      const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
                 ),
                 maxLines: 2,
               ),
@@ -359,12 +620,13 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               TextField(
                 controller: _specialInstructionsController,
                 decoration: InputDecoration(
-                  labelText: 'Special Instructions (Optional)',
+                  labelText: '${l10n.specialInstructions} (${l10n.optional})',
                   prefixIcon: const Icon(Icons.note),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+                  contentPadding:
+                      const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
                 ),
                 maxLines: 2,
               ),
@@ -375,13 +637,13 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     );
   }
 
-  Widget _buildSenderSection(ColorScheme colorScheme) {
+  Widget _buildSenderSection(ColorScheme colorScheme, AppLocalizations l10n) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Sender Information',
-          style: TextStyle(
+        Text(
+          l10n.senderInfo,
+          style: const TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
           ),
@@ -393,24 +655,26 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               TextField(
                 controller: _senderNameController,
                 decoration: InputDecoration(
-                  labelText: 'Sender Name',
+                  labelText: l10n.senderName,
                   prefixIcon: const Icon(Icons.person),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+                  contentPadding:
+                      const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
                 ),
               ),
               const SizedBox(height: 8),
               TextField(
                 controller: _senderPhoneController,
                 decoration: InputDecoration(
-                  labelText: 'Sender Phone (Billing Customer)',
+                  labelText: '${l10n.senderPhone} (${l10n.billingCustomer})',
                   prefixIcon: const Icon(Icons.phone),
                   border: OutlineInputBorder(
                     borderRadius: BorderRadius.circular(12),
                   ),
-                  contentPadding: const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
+                  contentPadding:
+                      const EdgeInsets.symmetric(vertical: 12, horizontal: 12),
                 ),
                 keyboardType: TextInputType.phone,
                 onChanged: (value) {
@@ -424,7 +688,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 Container(
                   padding: const EdgeInsets.all(8),
                   decoration: BoxDecoration(
-                    color: colorScheme.primaryContainer.withOpacity(0.3),
+                    color: colorScheme.primaryContainer.withValues(alpha: 0.3),
                     borderRadius: BorderRadius.circular(12),
                   ),
                   child: Column(
@@ -432,10 +696,11 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                     children: [
                       Row(
                         children: [
-                          Icon(Icons.info, color: colorScheme.primary, size: 18),
+                          Icon(Icons.info,
+                              color: colorScheme.primary, size: 18),
                           const SizedBox(width: 6),
                           Text(
-                            'Existing Customer',
+                            l10n.existingCustomer,
                             style: TextStyle(
                               fontWeight: FontWeight.bold,
                               color: colorScheme.primary,
@@ -445,10 +710,14 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                         ],
                       ),
                       const SizedBox(height: 6),
-                      _buildCustomerInfoRow('Previous Orders', '${_customerInfo!.previousOrders}'),
-                      _buildCustomerInfoRow('Lifetime Purchase', _customerInfo!.lifetimePurchase),
-                      _buildCustomerInfoRow('Last Order', _customerInfo!.lastOrder),
-                      _buildCustomerInfoRow('Favourite Design', _customerInfo!.favouriteDesign),
+                      _buildCustomerInfoRow(l10n.previousOrders,
+                          '${_customerInfo!.previousOrders}'),
+                      _buildCustomerInfoRow(l10n.lifetimePurchase,
+                          _customerInfo!.lifetimePurchase),
+                      _buildCustomerInfoRow(
+                          l10n.lastOrder, _customerInfo!.lastOrder),
+                      _buildCustomerInfoRow(
+                          l10n.favouriteDesign, _customerInfo!.favouriteDesign),
                     ],
                   ),
                 ),
@@ -485,13 +754,13 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     );
   }
 
-  Widget _buildPaymentSection(ColorScheme colorScheme) {
+  Widget _buildPaymentSection(ColorScheme colorScheme, AppLocalizations l10n) {
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
-        const Text(
-          'Payment',
-          style: TextStyle(
+        Text(
+          l10n.payment,
+          style: const TextStyle(
             fontSize: 16,
             fontWeight: FontWeight.bold,
           ),
@@ -501,17 +770,18 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           spacing: 6,
           runSpacing: 6,
           children: [
-            _buildPaymentChip('Cash', Icons.payments, colorScheme),
-            _buildPaymentChip('UPI', Icons.qr_code_scanner, colorScheme),
-            _buildPaymentChip('Card', Icons.credit_card, colorScheme),
-            _buildPaymentChip('Split', Icons.call_split, colorScheme),
+            _buildPaymentChip(l10n.cash, Icons.payments, colorScheme),
+            _buildPaymentChip(l10n.upi, Icons.qr_code_scanner, colorScheme),
+            _buildPaymentChip(l10n.card, Icons.credit_card, colorScheme),
+            _buildPaymentChip(l10n.mixed, Icons.call_split, colorScheme),
           ],
         ),
       ],
     );
   }
 
-  Widget _buildPaymentChip(String label, IconData icon, ColorScheme colorScheme) {
+  Widget _buildPaymentChip(
+      String label, IconData icon, ColorScheme colorScheme) {
     final isSelected = _selectedPayment == label;
     return InkWell(
       onTap: () => setState(() => _selectedPayment = label),
@@ -519,7 +789,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       child: Container(
         padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 12),
         decoration: BoxDecoration(
-          color: isSelected ? colorScheme.primaryContainer : Colors.grey.shade100,
+          color:
+              isSelected ? colorScheme.primaryContainer : Colors.grey.shade100,
           borderRadius: BorderRadius.circular(12),
           border: Border.all(
             color: isSelected ? colorScheme.primary : Colors.grey.shade300,
@@ -528,7 +799,9 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
         child: Row(
           mainAxisSize: MainAxisSize.min,
           children: [
-            Icon(icon, size: 20, color: isSelected ? colorScheme.primary : Colors.grey.shade700),
+            Icon(icon,
+                size: 20,
+                color: isSelected ? colorScheme.primary : Colors.grey.shade700),
             const SizedBox(width: 8),
             Text(
               label,
@@ -543,13 +816,13 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     );
   }
 
-  Widget _buildBottomSummary(ColorScheme colorScheme) {
+  Widget _buildBottomSummary(ColorScheme colorScheme, AppLocalizations l10n) {
     return Container(
       decoration: BoxDecoration(
         color: Colors.white,
         boxShadow: [
           BoxShadow(
-            color: Colors.black.withOpacity(0.05),
+            color: Colors.black.withValues(alpha: 0.05),
             blurRadius: 10,
             offset: const Offset(0, -2),
           ),
@@ -565,15 +838,15 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Subtotal',
-                    style: TextStyle(
+                  Text(
+                    l10n.subtotal,
+                    style: const TextStyle(
                       fontSize: 14,
                       color: Colors.grey,
                     ),
                   ),
                   Text(
-                    '₹${_subtotal.toInt()}',
+                    _formatPaise(context, _subtotalPaise),
                     style: const TextStyle(
                       fontSize: 16,
                       fontWeight: FontWeight.w500,
@@ -582,38 +855,39 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 ],
               ),
               const SizedBox(height: 4),
-              Row(
-                mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                children: [
-                  const Text(
-                    'GST',
-                    style: TextStyle(
-                      fontSize: 14,
-                      color: Colors.grey,
+              if (_gstRegistered)
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      l10n.gst,
+                      style: const TextStyle(
+                        fontSize: 14,
+                        color: Colors.grey,
+                      ),
                     ),
-                  ),
-                  Text(
-                    '₹${_gstAmount.toInt()}',
-                    style: const TextStyle(
-                      fontSize: 16,
-                      fontWeight: FontWeight.w500,
+                    Text(
+                      _formatPaise(context, _gstAmountPaise),
+                      style: const TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                      ),
                     ),
-                  ),
-                ],
-              ),
+                  ],
+                ),
               const Divider(height: 16),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
                 children: [
-                  const Text(
-                    'Grand Total',
-                    style: TextStyle(
+                  Text(
+                    l10n.grandTotal,
+                    style: const TextStyle(
                       fontSize: 18,
                       fontWeight: FontWeight.bold,
                     ),
                   ),
                   Text(
-                    '₹${_totalAmount.toInt()}',
+                    _formatPaise(context, _totalAmountPaise),
                     style: TextStyle(
                       fontSize: 24,
                       fontWeight: FontWeight.bold,
@@ -626,16 +900,17 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               SizedBox(
                 width: double.infinity,
                 child: ElevatedButton(
-                  onPressed: _products.isEmpty ? null : () => _saveOrder(context),
+                  onPressed: _products.isEmpty ? null : _saveOrder,
                   style: ElevatedButton.styleFrom(
                     padding: const EdgeInsets.symmetric(vertical: 14),
                     shape: RoundedRectangleBorder(
                       borderRadius: BorderRadius.circular(12),
                     ),
                   ),
-                  child: const Text(
-                    'Save Order',
-                    style: TextStyle(fontSize: 16, fontWeight: FontWeight.bold),
+                  child: Text(
+                    l10n.saveOrder,
+                    style: const TextStyle(
+                        fontSize: 16, fontWeight: FontWeight.bold),
                   ),
                 ),
               ),
@@ -647,60 +922,86 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   }
 
   void _showAddProductOptions(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     showModalBottomSheet(
       context: context,
       useSafeArea: true,
       showDragHandle: true,
-      builder: (context) => Padding(
-        padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
-        child: Column(
-          mainAxisSize: MainAxisSize.min,
-          crossAxisAlignment: CrossAxisAlignment.start,
-          children: [
-            Text(
-              'Add Product',
-              style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                    fontWeight: FontWeight.bold,
-                  ),
+      builder: (sheetContext) => ConstrainedBox(
+        constraints: BoxConstraints(
+          maxHeight: MediaQuery.sizeOf(sheetContext).height * 0.8,
+        ),
+        child: SingleChildScrollView(
+          child: Padding(
+            padding: const EdgeInsets.fromLTRB(20, 8, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
+              children: [
+                Text(
+                  l10n.addProduct,
+                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                        fontWeight: FontWeight.bold,
+                      ),
+                ),
+                const SizedBox(height: 16),
+                ListTile(
+                  leading: const Icon(Icons.inventory_2_rounded, size: 32),
+                  title: const Text('Products'),
+                  subtitle: const Text('Select from Product catalogue'),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _pickFromProducts(context);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.qr_code_scanner, size: 32),
+                  title: Text(l10n.scanBarcode),
+                  subtitle: Text(l10n.scanProductBarcode),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _showBarcodeScanner(context);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.camera_alt, size: 32),
+                  title: Text(l10n.takePicture),
+                  subtitle: Text(l10n.captureProductPhoto),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _pickFromCamera(context);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.photo, size: 32),
+                  title: const Text('Gallery'),
+                  subtitle: Text(l10n.captureProductPhoto),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _pickFromGallery(context);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.photo_library, size: 32),
+                  title: Text(l10n.myDesigns),
+                  subtitle: Text(l10n.selectFromDesignLibrary),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _pickFromMyDesigns(context);
+                  },
+                ),
+                ListTile(
+                  leading: const Icon(Icons.edit, size: 32),
+                  title: Text(l10n.manualEntry),
+                  subtitle: Text(l10n.typeProductDetails),
+                  onTap: () {
+                    Navigator.pop(sheetContext);
+                    _showManualEntry(context);
+                  },
+                ),
+              ],
             ),
-            const SizedBox(height: 16),
-            ListTile(
-              leading: const Icon(Icons.qr_code_scanner, size: 32),
-              title: const Text('Scan Barcode'),
-              subtitle: const Text('Scan product barcode'),
-              onTap: () {
-                Navigator.pop(context);
-                _showBarcodeScanner(context);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.camera_alt, size: 32),
-              title: const Text('Take Picture'),
-              subtitle: const Text('Capture product photo'),
-              onTap: () {
-                Navigator.pop(context);
-                _showCamera(context);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.photo_library, size: 32),
-              title: const Text('My Designs'),
-              subtitle: const Text('Select from design library'),
-              onTap: () {
-                Navigator.pop(context);
-                _showDesigns(context);
-              },
-            ),
-            ListTile(
-              leading: const Icon(Icons.edit, size: 32),
-              title: const Text('Manual Entry'),
-              subtitle: const Text('Type product details'),
-              onTap: () {
-                Navigator.pop(context);
-                _showManualEntry(context);
-              },
-            ),
-          ],
+          ),
         ),
       ),
     );
@@ -708,23 +1009,255 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
 
   void _showBarcodeScanner(BuildContext context) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('QR/Barcode scanning reserved for future implementation')),
+      const SnackBar(
+        content: Text('Scanner support will be available in Version 2'),
+      ),
     );
   }
 
-  void _showCamera(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Camera UI - placeholder')),
+  Future<void> _pickFromProducts(BuildContext context) async {
+    final selected = await showProductPickerSheet(context);
+    if (selected == null || !mounted) return;
+
+    setState(() {
+      _products.add(
+        _ProductItem(
+          productId: selected.id,
+          trackInventory: selected.trackInventory,
+          designId: selected.name,
+          quantity: 1,
+          price: _formatPaise(context, selected.sellingPricePaise),
+          unit: selected.defaultUnit,
+          gstPercent: _gstRegistered ? selected.gstPercent : 0,
+          source: 'product',
+        ),
+      );
+    });
+  }
+
+  Future<void> _pickFromCamera(BuildContext context) async {
+    final picker = ImagePicker();
+    final image = await picker.pickImage(
+      source: ImageSource.camera,
+      imageQuality: 85,
+    );
+    if (image == null || !mounted) return;
+
+    await _showBillItemDialog(
+      source: 'camera',
+      initialDescription: 'Camera: ${p.basename(image.path)}',
+      attachmentPath: image.path,
+      showPreview: true,
+      showSaveAsDesign: true,
     );
   }
 
-  void _showDesigns(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Navigate to My Designs - placeholder')),
+  Future<void> _pickFromGallery(BuildContext context) async {
+    final picker = ImagePicker();
+    final image = await picker.pickImage(
+      source: ImageSource.gallery,
+      imageQuality: 85,
+    );
+    if (image == null || !mounted) return;
+
+    await _showBillItemDialog(
+      source: 'gallery',
+      initialDescription: 'Gallery: ${p.basename(image.path)}',
+      attachmentPath: image.path,
+      showPreview: true,
+      showSaveAsDesign: true,
+    );
+  }
+
+  Future<void> _pickFromMyDesigns(BuildContext context) async {
+    final selected = await Navigator.push<SelectedDesign>(
+      context,
+      MaterialPageRoute(
+        builder: (context) => const MyDesignsScreen(isSelectionMode: true),
+      ),
+    );
+    if (selected == null || !mounted) return;
+
+    final description = selected.description.trim().isNotEmpty
+        ? selected.description.trim()
+        : selected.designId.trim();
+
+    await _showBillItemDialog(
+      source: 'design',
+      initialDescription: description,
+      initialAmount: selected.price,
+      attachmentPath: selected.imagePath,
+      note: selected.description,
+      showPreview: selected.imagePath != null,
+    );
+  }
+
+  Future<void> _showBillItemDialog({
+    required String source,
+    required String initialDescription,
+    String? initialAmount,
+    String? attachmentPath,
+    String? note,
+    int? productId,
+    bool trackInventory = false,
+    int? gstPercentOverride,
+    bool amountOnly = false,
+    bool showPreview = false,
+    bool showSaveAsDesign = false,
+  }) async {
+    final designProvider = context.read<DesignProvider>();
+    final descriptionController =
+        TextEditingController(text: initialDescription.trim());
+    final amountController = TextEditingController(
+      text: initialAmount == null
+          ? ''
+          : initialAmount.replaceAll('₹', '').replaceAll(',', '').trim(),
+    );
+    var saveAsDesign = false;
+
+    await showDialog<void>(
+      context: context,
+      builder: (dialogContext) {
+        return StatefulBuilder(
+          builder: (context, setDialogState) {
+            return AlertDialog(
+              title: const Text('Add to Bill'),
+              content: SingleChildScrollView(
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    if (showPreview && attachmentPath != null) ...[
+                      const Text(
+                        'Image Preview',
+                        style: TextStyle(fontWeight: FontWeight.w600),
+                      ),
+                      const SizedBox(height: 8),
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(8),
+                        child: Image.file(
+                          File(attachmentPath),
+                          height: 140,
+                          width: double.infinity,
+                          fit: BoxFit.cover,
+                          errorBuilder: (context, error, stackTrace) {
+                            return Container(
+                              height: 140,
+                              color: Colors.grey.shade200,
+                              alignment: Alignment.center,
+                              child: const Text('Preview not available'),
+                            );
+                          },
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    if (!amountOnly) ...[
+                      TextField(
+                        controller: descriptionController,
+                        decoration: const InputDecoration(
+                          labelText: 'Description',
+                        ),
+                      ),
+                      const SizedBox(height: 12),
+                    ],
+                    TextField(
+                      controller: amountController,
+                      keyboardType: TextInputType.number,
+                      decoration: const InputDecoration(
+                        labelText: 'Amount',
+                        prefixText: '₹',
+                      ),
+                    ),
+                    if (showSaveAsDesign && attachmentPath != null) ...[
+                      const SizedBox(height: 8),
+                      CheckboxListTile(
+                        contentPadding: EdgeInsets.zero,
+                        value: saveAsDesign,
+                        onChanged: (value) {
+                          setDialogState(() => saveAsDesign = value ?? false);
+                        },
+                        title: const Text('Save this as a new Design'),
+                      ),
+                    ],
+                  ],
+                ),
+              ),
+              actions: [
+                TextButton(
+                  onPressed: () => Navigator.pop(dialogContext),
+                  child: const Text('Cancel'),
+                ),
+                FilledButton(
+                  onPressed: () async {
+                    final description = amountOnly
+                        ? initialDescription.trim()
+                        : descriptionController.text.trim();
+                    final amountRupees = int.tryParse(
+                          amountController.text
+                              .replaceAll('₹', '')
+                              .replaceAll(',', '')
+                              .trim(),
+                        ) ??
+                        0;
+
+                    if (amountRupees <= 0) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Please enter the selling amount.'),
+                        ),
+                      );
+                      return;
+                    }
+
+                    if (description.isEmpty) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text('Please enter product description.'),
+                        ),
+                      );
+                      return;
+                    }
+
+                    setState(() {
+                      _products.add(
+                        _ProductItem(
+                          productId: productId,
+                          trackInventory: trackInventory,
+                          designId: description,
+                          quantity: 1,
+                          price: '₹$amountRupees',
+                          gstPercent:
+                              _gstRegistered ? (gstPercentOverride ?? 12) : 0,
+                          source: source,
+                          attachmentPath: attachmentPath,
+                          note: note,
+                        ),
+                      );
+                    });
+
+                    Navigator.pop(dialogContext);
+
+                    if (saveAsDesign && attachmentPath != null) {
+                      await designProvider.createDesign(
+                        imagePath: attachmentPath,
+                        description: description,
+                        sellingPricePaise: amountRupees * 100,
+                      );
+                    }
+                  },
+                  child: const Text('Add to Bill'),
+                ),
+              ],
+            );
+          },
+        );
+      },
     );
   }
 
   void _showManualEntry(BuildContext context) {
+    final l10n = AppLocalizations.of(context)!;
     final descriptionController = TextEditingController();
     final priceController = TextEditingController();
     final discountController = TextEditingController();
@@ -732,32 +1265,32 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Manual Entry'),
+        title: Text(l10n.manualEntry),
         content: Column(
           mainAxisSize: MainAxisSize.min,
           children: [
             TextField(
               controller: descriptionController,
-              decoration: const InputDecoration(
-                labelText: 'Design ID or Description',
-                hintText: 'e.g., 20 Red Roses, Custom Arrangement',
+              decoration: InputDecoration(
+                labelText: l10n.designIdOrDescription,
+                hintText: l10n.eG20RedRosesCustomArrangement,
               ),
             ),
             const SizedBox(height: 12),
             TextField(
               controller: priceController,
-              decoration: const InputDecoration(
-                labelText: 'Selling Price',
-                hintText: 'e.g., ₹850',
+              decoration: InputDecoration(
+                labelText: l10n.sellingPrice,
+                hintText: l10n.eG850,
               ),
               keyboardType: TextInputType.number,
             ),
             const SizedBox(height: 12),
             TextField(
               controller: discountController,
-              decoration: const InputDecoration(
-                labelText: 'Discount (Optional)',
-                hintText: 'e.g., ₹50',
+              decoration: InputDecoration(
+                labelText: l10n.discountOptional,
+                hintText: l10n.eG50,
               ),
               keyboardType: TextInputType.number,
             ),
@@ -766,23 +1299,50 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
         actions: [
           TextButton(
             onPressed: () => Navigator.pop(context),
-            child: const Text('Cancel'),
+            child: Text(l10n.cancel),
           ),
           FilledButton(
             onPressed: () {
-              if (descriptionController.text.isNotEmpty && priceController.text.isNotEmpty) {
-                setState(() {
-                  _products.add(_ProductItem(
-                    designId: descriptionController.text,
-                    quantity: 1,
-                    price: priceController.text.startsWith('₹') ? priceController.text : '₹${priceController.text}',
-                    discount: discountController.text.isNotEmpty ? discountController.text : null,
-                  ));
-                });
-                Navigator.pop(context);
+              final description = descriptionController.text.trim();
+              final amount = int.tryParse(
+                    priceController.text
+                        .replaceAll('₹', '')
+                        .replaceAll(',', '')
+                        .trim(),
+                  ) ??
+                  0;
+
+              if (description.isEmpty) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please enter product description.'),
+                  ),
+                );
+                return;
               }
+
+              if (amount <= 0) {
+                ScaffoldMessenger.of(context).showSnackBar(
+                  const SnackBar(
+                    content: Text('Please enter the selling amount.'),
+                  ),
+                );
+                return;
+              }
+
+              setState(() {
+                _products.add(_ProductItem(
+                  designId: description,
+                  quantity: 1,
+                  price: '₹$amount',
+                  discount: discountController.text.isNotEmpty
+                      ? discountController.text
+                      : null,
+                ));
+              });
+              Navigator.pop(context);
             },
-            child: const Text('Add'),
+            child: Text(l10n.add),
           ),
         ],
       ),
@@ -801,39 +1361,126 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     }
   }
 
-  void _selectDeliveryTime(BuildContext context) async {
+  void _selectDeliverySlot(BuildContext context) async {
+    final selected = await showModalBottomSheet<String>(
+      context: context,
+      useSafeArea: true,
+      showDragHandle: true,
+      builder: (context) {
+        final slots = [
+          'morning',
+          'late_morning',
+          'afternoon',
+          'evening',
+          'night',
+          'midnight',
+          'custom',
+        ];
+
+        return ListView(
+          shrinkWrap: true,
+          children: slots
+              .map(
+                (slot) => ListTile(
+                  title: Text(_deliverySlotDisplay(slot)),
+                  onTap: () => Navigator.pop(context, slot),
+                ),
+              )
+              .toList(),
+        );
+      },
+    );
+
+    if (selected == null) return;
+    setState(() {
+      _selectedDeliverySlot = selected;
+      if (selected != 'custom') {
+        _customDeliveryTime = null;
+      }
+    });
+  }
+
+  void _selectCustomDeliveryTime(BuildContext context) async {
     final selected = await showTimePicker(
       context: context,
       initialTime: TimeOfDay.now(),
     );
     if (selected != null) {
-      setState(() => _deliveryTime = selected);
+      setState(() => _customDeliveryTime = selected);
     }
   }
 
-  void _lookupCustomer(String phone) {
+  Future<void> _lookupCustomer(String phone) async {
+    final provider = context.read<WalkInSessionProvider>();
+    final customerName = await provider.lookupCustomerName(phone);
+    if (!mounted) return;
+
     setState(() {
+      if (customerName == null || customerName.isEmpty) {
+        _customerInfo = null;
+        return;
+      }
+
       _customerInfo = _CustomerInfo(
-        previousOrders: 12,
-        lifetimePurchase: '₹15,450',
-        lastOrder: '2 days ago',
-        favouriteDesign: 'D-1006 Rose Bouquet',
+        previousOrders: 0,
+        lifetimePurchase: '₹0',
+        lastOrder: 'N/A',
+        favouriteDesign: 'N/A',
       );
-      _senderNameController.text = 'Rahul Sharma';
+      _senderNameController.text = customerName;
     });
   }
 
-  void _saveOrder(BuildContext context) {
-    if (_selectedPayment == null) {
+  Future<void> _saveOrder() async {
+    final l10n = AppLocalizations.of(context)!;
+    final billProducts = _products
+        .where((item) => item.source != _deliveryChargeSource)
+        .toList();
+    if (billProducts.isEmpty) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select a payment method')),
+        const SnackBar(content: Text('Please add at least one product.')),
       );
       return;
     }
 
-    if (_deliveryDate == null || _deliveryTime == null) {
+    if (_selectedPayment == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please select delivery date and time')),
+        SnackBar(content: Text(l10n.pleaseSelectPaymentMethod)),
+      );
+      return;
+    }
+
+    final hasInvalidAmount =
+        _products.any((item) => _parseCurrencyToPaise(item.price) <= 0);
+    if (hasInvalidAmount) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please enter the selling amount.')),
+      );
+      return;
+    }
+
+    if (_deliveryDate == null || _selectedDeliverySlot == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(l10n.pleaseSelectDeliveryDateAndTime)),
+      );
+      return;
+    }
+
+    if (_selectedDeliverySlot == 'custom' && _customDeliveryTime == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please select custom delivery time.')),
+      );
+      return;
+    }
+
+    _syncProviderSession();
+    final provider = context.read<WalkInSessionProvider>();
+    final orderId = await provider.confirmOrder();
+    if (!mounted) return;
+
+    if (orderId == null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(provider.error ?? l10n.couldNotSaveOrder)),
       );
       return;
     }
@@ -841,8 +1488,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     showDialog(
       context: context,
       builder: (context) => AlertDialog(
-        title: const Text('Order Saved'),
-        content: const Text('Order has been saved and added to Scheduler!'),
+        title: Text(l10n.orderSaved),
+        content: Text(l10n.orderSavedAndAddedToScheduler),
         actions: [
           TextButton.icon(
             onPressed: () {
@@ -850,7 +1497,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               Navigator.pop(context);
             },
             icon: const Icon(Icons.done),
-            label: const Text('Done'),
+            label: Text(l10n.done),
           ),
           OutlinedButton.icon(
             onPressed: () {
@@ -858,62 +1505,373 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               _printBill(context);
             },
             icon: const Icon(Icons.print),
-            label: const Text('Print Bill'),
+            label: Text(l10n.printBill),
           ),
           OutlinedButton.icon(
             onPressed: () {
               Navigator.pop(context);
-              _shareWhatsApp(context);
+              _shareWhatsApp(context, orderId);
             },
             icon: const Icon(Icons.share),
-            label: const Text('Share WhatsApp'),
+            label: Text(l10n.shareWhatsApp),
           ),
         ],
       ),
     );
   }
 
-  void _saveDraft(BuildContext context) {
+  Future<void> _saveDraft() async {
+    final l10n = AppLocalizations.of(context)!;
+    _syncProviderSession();
+    final provider = context.read<WalkInSessionProvider>();
+    await provider.saveDraft();
+
+    if (!mounted) return;
+    if (provider.error != null) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(content: Text(provider.error!)),
+      );
+      return;
+    }
+
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Draft saved successfully')),
+      SnackBar(content: Text(l10n.draftSavedSuccessfully)),
     );
+  }
+
+  void _syncProviderSession() {
+    final provider = context.read<WalkInSessionProvider>();
+    final current = provider.session;
+    final scheduledAt = _resolveScheduledAt();
+
+    _upsertDeliveryChargeLine();
+
+    provider.patchSession(
+      WalkInSession(
+        draftOrderId: current.draftOrderId,
+        fulfilmentType: _fulfilmentType,
+        lines: _products
+            .map(
+              (product) => WalkInLineItem(
+                productId: product.trackInventory ? product.productId : null,
+                description: product.designId,
+                quantity: product.quantity,
+                unitPricePaise: _parseCurrencyToPaise(product.price),
+                discountPaise: _parseCurrencyToPaise(product.discount),
+                gstPercent: _gstRegistered ? product.gstPercent : 0,
+                source: product.source,
+              ),
+            )
+            .toList(),
+        customerPhone: _senderPhoneController.text.trim(),
+        customerName: _senderNameController.text.trim(),
+        recipientName: _recipientNameController.text.trim(),
+        recipientPhone: _recipientPhoneController.text.trim(),
+        deliveryAddress: _addressController.text.trim(),
+        deliveryPincode: _pinCodeController.text.trim(),
+        deliveryLandmark: _landmarkController.text.trim(),
+        cardMessage: _cardMessageController.text.trim(),
+        specialInstructions: _specialInstructionsController.text.trim(),
+        scheduledAt: scheduledAt,
+        deliverySlot: _deliverySlotValueForPersistence(),
+        payments: _buildPayments(_totalAmountPaise),
+      ),
+    );
+  }
+
+  List<PaymentSplit> _buildPayments(int grandTotalPaise) {
+    final l10n = AppLocalizations.of(context)!;
+    if (_selectedPayment == null) {
+      return const [];
+    }
+
+    final paymentMethod = _paymentMethodFromSelection(l10n);
+    final isMixed = _selectedPayment == l10n.mixed;
+
+    if (paymentMethod != null && !isMixed) {
+      return [
+        PaymentSplit(method: paymentMethod, amountPaise: grandTotalPaise)
+      ];
+    }
+
+    if (isMixed) {
+      final first = grandTotalPaise ~/ 2;
+      return [
+        PaymentSplit(method: PaymentMethod.cash, amountPaise: first),
+        PaymentSplit(
+          method: PaymentMethod.upi,
+          amountPaise: grandTotalPaise - first,
+        ),
+      ];
+    }
+
+    return const [];
+  }
+
+  PaymentMethod? _paymentMethodFromSelection(AppLocalizations l10n) {
+    if (_selectedPayment == l10n.cash) return PaymentMethod.cash;
+    if (_selectedPayment == l10n.upi) return PaymentMethod.upi;
+    if (_selectedPayment == l10n.card) return PaymentMethod.card;
+    return null;
+  }
+
+  int _parseCurrencyToPaise(String? value) {
+    if (value == null || value.trim().isEmpty) {
+      return 0;
+    }
+
+    final sanitized = value.replaceAll('₹', '').replaceAll(',', '').trim();
+    final parsed = double.tryParse(sanitized) ?? 0;
+    return (parsed * 100).round();
+  }
+
+  String _formatPaise(BuildContext context, int paise) {
+    return LocaleFormatter.formatCurrency(context, paise);
+  }
+
+  String _paymentToLabel(PaymentMethod method) {
+    switch (method) {
+      case PaymentMethod.cash:
+        return 'Cash';
+      case PaymentMethod.upi:
+        return 'UPI';
+      case PaymentMethod.card:
+        return 'Card';
+    }
   }
 
   void _printBill(BuildContext context) {
     ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Printing bill...')),
+      const SnackBar(
+        content: Text('Printer support will be available in Version 2'),
+      ),
     );
   }
 
-  void _shareWhatsApp(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(content: Text('Sharing on WhatsApp...')),
+  Future<void> _shareWhatsApp(BuildContext context, int orderId) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final message = _buildReceiptMessage(orderId);
+    final waUri = Uri.parse(
+      'https://wa.me/?text=${Uri.encodeComponent(message)}',
     );
+
+    if (await launchUrl(waUri, mode: LaunchMode.externalApplication)) {
+      return;
+    }
+
+    final fallback = Uri.parse(
+      'https://api.whatsapp.com/send?text=${Uri.encodeComponent(message)}',
+    );
+    if (await launchUrl(fallback, mode: LaunchMode.externalApplication)) {
+      return;
+    }
+
+    if (!mounted) return;
+    messenger.showSnackBar(
+      const SnackBar(content: Text('Unable to open WhatsApp on this device')),
+    );
+  }
+
+  String _buildReceiptMessage(int orderId) {
+    final lines = <String>[
+      _shopName,
+      if (_businessPhone.isNotEmpty) 'Phone: $_businessPhone',
+      if (_businessAddress.isNotEmpty) _businessAddress,
+      'Receipt',
+      'Order #$orderId',
+      '',
+      'Items:',
+      ..._products.map(
+        (item) => '- ${item.designId} x${item.quantity} (${item.price})',
+      ),
+      '',
+      'Subtotal: ${_formatPaise(context, _subtotalPaise)}',
+      if (_gstRegistered) 'GST: ${_formatPaise(context, _gstAmountPaise)}',
+      'Grand Total: ${_formatPaise(context, _totalAmountPaise)}',
+    ];
+    return lines.join('\n');
+  }
+
+  String _quantityUnitLabel(_ProductItem product) {
+    final unit = product.unit.trim().isEmpty ? 'Piece' : product.unit.trim();
+    if (product.quantity == 1) {
+      return '1 $unit';
+    }
+    return '${product.quantity} ${_pluralizeUnit(unit)}';
+  }
+
+  String _pluralizeUnit(String unit) {
+    switch (unit) {
+      case 'Stem':
+        return 'Stems';
+      case 'Bunch':
+        return 'Bunches';
+      case 'Piece':
+        return 'Pieces';
+      case 'Box':
+        return 'Boxes';
+      case 'Roll':
+        return 'Rolls';
+      case 'Pot':
+        return 'Pots';
+      case 'Packet':
+        return 'Packets';
+      case 'Kg':
+        return 'Kgs';
+      case 'Meter':
+        return 'Meters';
+      default:
+        return '${unit}s';
+    }
+  }
+
+  void _upsertDeliveryChargeLine() {
+    final amountRupees =
+        int.tryParse(_deliveryChargeController.text.trim()) ?? 0;
+    _products.removeWhere((item) => item.source == _deliveryChargeSource);
+    if (amountRupees <= 0) {
+      return;
+    }
+
+    _products.add(
+      _ProductItem(
+        designId: 'Delivery Charge',
+        quantity: 1,
+        price: '₹$amountRupees',
+        gstPercent: _gstRegistered ? 12 : 0,
+        source: _deliveryChargeSource,
+      ),
+    );
+  }
+
+  DateTime? _resolveScheduledAt() {
+    if (_deliveryDate == null || _selectedDeliverySlot == null) {
+      return null;
+    }
+
+    final time = _selectedDeliverySlot == 'custom'
+        ? _customDeliveryTime
+        : _defaultTimeForSlot(_selectedDeliverySlot!);
+    if (time == null) {
+      return null;
+    }
+
+    return DateTime(
+      _deliveryDate!.year,
+      _deliveryDate!.month,
+      _deliveryDate!.day,
+      time.hour,
+      time.minute,
+    );
+  }
+
+  TimeOfDay? _defaultTimeForSlot(String slot) {
+    switch (slot) {
+      case 'morning':
+        return const TimeOfDay(hour: 9, minute: 0);
+      case 'late_morning':
+        return const TimeOfDay(hour: 11, minute: 30);
+      case 'afternoon':
+        return const TimeOfDay(hour: 14, minute: 30);
+      case 'evening':
+        return const TimeOfDay(hour: 17, minute: 30);
+      case 'night':
+        return const TimeOfDay(hour: 20, minute: 30);
+      case 'midnight':
+        return const TimeOfDay(hour: 23, minute: 45);
+      default:
+        return null;
+    }
+  }
+
+  String _inferSlotFromDateTime(DateTime? value) {
+    if (value == null) return '';
+    final minutes = value.hour * 60 + value.minute;
+    if (minutes >= 8 * 60 && minutes < 10 * 60) return 'morning';
+    if (minutes >= 10 * 60 && minutes < 13 * 60) return 'late_morning';
+    if (minutes >= 13 * 60 && minutes < 16 * 60) return 'afternoon';
+    if (minutes >= 16 * 60 && minutes < 19 * 60) return 'evening';
+    if (minutes >= 19 * 60 && minutes < 22 * 60) return 'night';
+    if (minutes >= 23 * 60 || minutes <= 30) return 'midnight';
+    return 'custom';
+  }
+
+  String _deliverySlotDisplay(String slot) {
+    switch (slot) {
+      case 'morning':
+        return 'Morning (8-10)';
+      case 'late_morning':
+        return 'Late Morning (10-1)';
+      case 'afternoon':
+        return 'Afternoon (1-4)';
+      case 'evening':
+        return 'Evening (4-7)';
+      case 'night':
+        return 'Night (7-10)';
+      case 'midnight':
+        return 'Midnight (11-12:30)';
+      case 'custom':
+        return 'Custom Time';
+      default:
+        return 'Custom Time';
+    }
+  }
+
+  String _deliverySlotValueForPersistence() {
+    if (_selectedDeliverySlot == null) {
+      return '';
+    }
+    if (_selectedDeliverySlot != 'custom') {
+      return _selectedDeliverySlot!;
+    }
+    if (_customDeliveryTime == null) {
+      return 'custom';
+    }
+    final minute = _customDeliveryTime!.minute.toString().padLeft(2, '0');
+    return 'custom_${_customDeliveryTime!.hour}:$minute';
   }
 }
 
 class _ProductItem {
+  final int? productId;
+  final bool trackInventory;
   final String designId;
   final int quantity;
   final String price;
+  final String unit;
   final String? discount;
   final int gstPercent;
+  final String source;
+  final String? attachmentPath;
+  final String? note;
 
   _ProductItem({
+    this.productId,
+    this.trackInventory = false,
     required this.designId,
     required this.quantity,
     required this.price,
+    this.unit = 'Piece',
     this.discount,
     this.gstPercent = 12,
+    this.source = 'manual',
+    this.attachmentPath,
+    this.note,
   });
 
   _ProductItem copyWith({int? quantity}) {
     return _ProductItem(
+      productId: productId,
+      trackInventory: trackInventory,
       designId: designId,
       quantity: quantity ?? this.quantity,
       price: price,
+      unit: unit,
       discount: discount,
       gstPercent: gstPercent,
+      source: source,
+      attachmentPath: attachmentPath,
+      note: note,
     );
   }
 }

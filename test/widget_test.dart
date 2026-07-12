@@ -13,6 +13,6 @@ void main() {
   testWidgets('App loads dashboard', (WidgetTester tester) async {
     await tester.pumpWidget(const FlorapriseGoApp());
 
-    expect(find.text('Floraprise Go'), findsWidgets);
+    expect(find.text("Today's Summary"), findsOneWidget);
   });
 }
