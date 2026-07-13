@@ -101,11 +101,15 @@ class InventoryProvider extends ChangeNotifier {
   Future<void> purchase({
     required int productId,
     required int quantity,
+    required int purchasePricePaise,
+    String? supplier,
     String? note,
   }) async {
     await _inventoryManager.recordPurchase(
       productId: productId,
       quantity: quantity,
+      purchasePricePaise: purchasePricePaise,
+      supplier: supplier,
       note: note,
     );
     await loadProducts();

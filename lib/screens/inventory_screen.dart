@@ -247,22 +247,22 @@ class _InventoryScreenState extends State<InventoryScreen> {
             ],
           ),
           const SizedBox(height: 12),
-          Row(
+          Wrap(
+            spacing: 12,
+            runSpacing: 8,
+            crossAxisAlignment: WrapCrossAlignment.center,
             children: [
               _buildStockInfo(
                 'Current Stock',
                 _formatStock(product.currentQty, product.unit),
                 colorScheme,
               ),
-              const SizedBox(width: 16),
               _buildStockInfo(
                 'Minimum Stock',
                 _formatStock(product.minQty, product.unit),
                 colorScheme,
               ),
-              const SizedBox(width: 16),
               _buildStockInfo('Unit', product.unit, colorScheme),
-              const Spacer(),
               if (!product.trackInventory)
                 Text(
                   'Tracking Off',
@@ -274,10 +274,9 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 ),
               if (product.trackInventory && product.barcode.isNotEmpty)
                 SizedBox(
-                  width: 120,
+                  width: 150,
                   child: Text(
                     product.barcode,
-                    textAlign: TextAlign.right,
                     maxLines: 2,
                     overflow: TextOverflow.ellipsis,
                     style: TextStyle(
@@ -447,18 +446,25 @@ class _InventoryScreenState extends State<InventoryScreen> {
     return Padding(
       padding: const EdgeInsets.symmetric(vertical: 8),
       child: Row(
-        mainAxisAlignment: MainAxisAlignment.spaceBetween,
         children: [
-          Text(
-            label,
-            style: TextStyle(
-              color: Colors.grey.shade600,
+          Expanded(
+            child: Text(
+              label,
+              style: TextStyle(
+                color: Colors.grey.shade600,
+              ),
             ),
           ),
-          Text(
-            value,
-            style: const TextStyle(
-              fontWeight: FontWeight.w600,
+          const SizedBox(width: 12),
+          Expanded(
+            child: Text(
+              value,
+              textAlign: TextAlign.right,
+              maxLines: 3,
+              overflow: TextOverflow.ellipsis,
+              style: const TextStyle(
+                fontWeight: FontWeight.w600,
+              ),
             ),
           ),
         ],
@@ -469,12 +475,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
   Future<void> _showPurchaseDialog(InventoryProductRecord product) async {
     await _showStockActionDialog(
       title: 'Purchase',
-      onSubmit: (quantity, note, extra) =>
-          context.read<InventoryProvider>().purchase(
-                productId: product.productId,
-                quantity: quantity,
-                note: note,
-              ),
+      requiresPurchasePrice: true,
+      supportsSupplier: true,
+      onSubmit: (form) => context.read<InventoryProvider>().purchase(
+            productId: product.productId,
+            quantity: form.quantity,
+            purchasePricePaise: form.purchasePricePaise!,
+            supplier: form.supplier,
+            note: form.note,
+          ),
     );
     await _refreshDashboard();
   }
@@ -482,12 +491,11 @@ class _InventoryScreenState extends State<InventoryScreen> {
   Future<void> _showSaleDialog(InventoryProductRecord product) async {
     await _showStockActionDialog(
       title: 'Sale',
-      onSubmit: (quantity, note, extra) =>
-          context.read<InventoryProvider>().sale(
-                productId: product.productId,
-                quantity: quantity,
-                note: note,
-              ),
+      onSubmit: (form) => context.read<InventoryProvider>().sale(
+            productId: product.productId,
+            quantity: form.quantity,
+            note: form.note,
+          ),
     );
     await _refreshDashboard();
   }
@@ -496,13 +504,12 @@ class _InventoryScreenState extends State<InventoryScreen> {
     await _showStockActionDialog(
       title: 'Wastage',
       requiresReason: true,
-      onSubmit: (quantity, note, reason) =>
-          context.read<InventoryProvider>().wastage(
-                productId: product.productId,
-                quantity: quantity,
-                reason: reason ?? 'Other',
-                note: note,
-              ),
+      onSubmit: (form) => context.read<InventoryProvider>().wastage(
+            productId: product.productId,
+            quantity: form.quantity,
+            reason: form.extra ?? 'Other',
+            note: form.note,
+          ),
     );
     await _refreshDashboard();
   }
@@ -511,13 +518,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
     await _showStockActionDialog(
       title: 'Adjustment',
       allowsDirection: true,
-      onSubmit: (quantity, note, extra) {
-        final increase = extra == 'Increase';
+      onSubmit: (form) {
+        final increase = form.extra == 'Increase';
         return context.read<InventoryProvider>().adjustment(
               productId: product.productId,
-              quantity: quantity,
+              quantity: form.quantity,
               increase: increase,
-              note: note,
+              note: form.note,
             );
       },
     );
@@ -528,10 +535,13 @@ class _InventoryScreenState extends State<InventoryScreen> {
     required String title,
     bool requiresReason = false,
     bool allowsDirection = false,
-    required Future<void> Function(int quantity, String note, String? extra)
-        onSubmit,
+    bool requiresPurchasePrice = false,
+    bool supportsSupplier = false,
+    required Future<void> Function(_StockActionFormValue form) onSubmit,
   }) async {
     final quantityController = TextEditingController();
+    final purchasePriceController = TextEditingController();
+    final supplierController = TextEditingController();
     final noteController = TextEditingController();
     String reason = 'Expired';
     String direction = 'Increase';
@@ -550,6 +560,25 @@ class _InventoryScreenState extends State<InventoryScreen> {
                   keyboardType: TextInputType.number,
                   decoration: const InputDecoration(labelText: 'Quantity'),
                 ),
+                if (requiresPurchasePrice) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: purchasePriceController,
+                    keyboardType: const TextInputType.numberWithOptions(
+                      decimal: true,
+                    ),
+                    decoration:
+                        const InputDecoration(labelText: 'Purchase Price *'),
+                  ),
+                ],
+                if (supportsSupplier) ...[
+                  const SizedBox(height: 12),
+                  TextField(
+                    controller: supplierController,
+                    decoration:
+                        const InputDecoration(labelText: 'Supplier (optional)'),
+                  ),
+                ],
                 if (allowsDirection) ...[
                   const SizedBox(height: 12),
                   DropdownButtonFormField<String>(
@@ -627,12 +656,33 @@ class _InventoryScreenState extends State<InventoryScreen> {
                 }
 
                 try {
+                  int? purchasePricePaise;
+                  if (requiresPurchasePrice) {
+                    purchasePricePaise = _parseCurrencyToPaise(
+                      purchasePriceController.text,
+                    );
+                    if (purchasePricePaise <= 0) {
+                      ScaffoldMessenger.of(context).showSnackBar(
+                        const SnackBar(
+                          content: Text(
+                            'Purchase Price must be greater than zero.',
+                          ),
+                        ),
+                      );
+                      return;
+                    }
+                  }
+
                   await onSubmit(
-                    quantity,
-                    noteController.text.trim(),
-                    requiresReason
-                        ? reason
-                        : (allowsDirection ? direction : null),
+                    _StockActionFormValue(
+                      quantity: quantity,
+                      note: noteController.text.trim(),
+                      extra: requiresReason
+                          ? reason
+                          : (allowsDirection ? direction : null),
+                      purchasePricePaise: purchasePricePaise,
+                      supplier: supplierController.text.trim(),
+                    ),
                   );
                   if (!dialogContext.mounted) return;
                   Navigator.pop(dialogContext, true);
@@ -719,6 +769,37 @@ class _InventoryScreenState extends State<InventoryScreen> {
                                     fontWeight: FontWeight.bold,
                                   ),
                                 ),
+                                if (entry.txnType == 'purchase' &&
+                                    entry.purchasePricePaise != null) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    '${LocaleFormatter.formatCurrency(context, entry.purchasePricePaise!)} / ${product.unit}',
+                                    style: TextStyle(
+                                      color: Colors.grey.shade800,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
+                                if (entry.txnType == 'purchase' &&
+                                    entry.supplier.trim().isNotEmpty) ...[
+                                  const SizedBox(height: 2),
+                                  Text(
+                                    'Supplier',
+                                    style: TextStyle(
+                                      color: Colors.grey.shade700,
+                                      fontSize: 12,
+                                    ),
+                                  ),
+                                  Text(
+                                    entry.supplier.trim(),
+                                    style: TextStyle(
+                                      color: Colors.grey.shade800,
+                                      fontSize: 12,
+                                      fontWeight: FontWeight.w600,
+                                    ),
+                                  ),
+                                ],
                                 const SizedBox(height: 2),
                                 Text(
                                   entry.reason.isNotEmpty
@@ -804,12 +885,22 @@ class _InventoryScreenState extends State<InventoryScreen> {
   String _friendlyInventoryError(Object error) {
     final message = error.toString();
     if (message.contains('greater than zero')) {
+      if (message.contains('Purchase price')) {
+        return 'Purchase Price must be greater than zero.';
+      }
       return 'Quantity must be greater than zero.';
     }
     if (message.contains('Stock cannot go negative')) {
       return 'Stock cannot go negative.';
     }
     return 'Could not save inventory change. Please try again.';
+  }
+
+  int _parseCurrencyToPaise(String input) {
+    final cleaned = input.replaceAll(RegExp(r'[^0-9.]'), '').trim();
+    if (cleaned.isEmpty) return 0;
+    final value = double.tryParse(cleaned) ?? 0;
+    return (value * 100).round();
   }
 
   String _txnLabel(InventoryTransactionRecord record) {
@@ -856,4 +947,20 @@ class _InventoryStatus {
   final Color color;
 
   const _InventoryStatus(this.label, this.color);
+}
+
+class _StockActionFormValue {
+  final int quantity;
+  final String note;
+  final String? extra;
+  final int? purchasePricePaise;
+  final String supplier;
+
+  const _StockActionFormValue({
+    required this.quantity,
+    required this.note,
+    required this.extra,
+    required this.purchasePricePaise,
+    required this.supplier,
+  });
 }

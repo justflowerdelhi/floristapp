@@ -45,11 +45,15 @@ class InventoryManager {
   Future<void> recordPurchase({
     required int productId,
     required int quantity,
+    required int purchasePricePaise,
+    String? supplier,
     String? note,
   }) {
     return _inventoryRepository.createPurchaseTransaction(
       productId: productId,
       quantity: quantity,
+      purchasePricePaise: purchasePricePaise,
+      supplier: supplier,
       note: note,
     );
   }

@@ -19,7 +19,7 @@ class AppDatabase {
 
     return openDatabase(
       path,
-      version: 11,
+      version: 12,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE customers (
@@ -97,6 +97,8 @@ class AppDatabase {
             order_line_id INTEGER,
             txn_type TEXT NOT NULL,
             qty INTEGER NOT NULL,
+            purchase_price_paise INTEGER,
+            supplier TEXT,
             source TEXT NOT NULL DEFAULT 'Manual',
             reason TEXT,
             note TEXT,
@@ -703,6 +705,15 @@ class AppDatabase {
           );
           await db.execute(
             'CREATE INDEX IF NOT EXISTS idx_inventory_transactions_product_created ON inventory_transactions(product_id, created_at DESC)',
+          );
+        }
+
+        if (oldVersion < 12) {
+          await db.execute(
+            'ALTER TABLE inventory_transactions ADD COLUMN purchase_price_paise INTEGER',
+          );
+          await db.execute(
+            'ALTER TABLE inventory_transactions ADD COLUMN supplier TEXT',
           );
         }
       },

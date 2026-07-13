@@ -31,6 +31,8 @@ class InventoryTransactionRecord {
   final int productId;
   final String txnType;
   final int qty;
+  final int? purchasePricePaise;
+  final String supplier;
   final String source;
   final String reason;
   final String note;
@@ -41,6 +43,8 @@ class InventoryTransactionRecord {
     required this.productId,
     required this.txnType,
     required this.qty,
+    required this.purchasePricePaise,
+    required this.supplier,
     required this.source,
     required this.reason,
     required this.note,
@@ -76,10 +80,15 @@ class InventoryRepository {
   Future<void> createPurchaseTransaction({
     required int productId,
     required int quantity,
+    required int purchasePricePaise,
+    String? supplier,
     String? note,
   }) async {
     if (quantity <= 0) {
       throw StateError('Quantity must be greater than zero');
+    }
+    if (purchasePricePaise <= 0) {
+      throw StateError('Purchase price must be greater than zero');
     }
 
     final db = await AppDatabase.instance.database;
@@ -90,6 +99,8 @@ class InventoryRepository {
       delta: quantity,
       txnType: 'purchase',
       source: 'Manual',
+      purchasePricePaise: purchasePricePaise,
+      supplier: supplier,
       note: note,
     );
   }
@@ -216,6 +227,8 @@ class InventoryRepository {
             productId: row['product_id'] as int,
             txnType: row['txn_type'] as String,
             qty: row['qty'] as int,
+            purchasePricePaise: row['purchase_price_paise'] as int?,
+            supplier: (row['supplier'] as String?) ?? '',
             source: (row['source'] as String?) ?? 'Manual',
             reason: (row['reason'] as String?) ?? '',
             note: (row['note'] as String?) ?? '',
@@ -281,6 +294,8 @@ class InventoryRepository {
     required int delta,
     required String txnType,
     required String source,
+    int? purchasePricePaise,
+    String? supplier,
     String? reason,
     String? note,
     int? orderId,
@@ -347,6 +362,8 @@ class InventoryRepository {
         'order_line_id': orderLineId,
         'txn_type': txnType,
         'qty': quantity,
+        'purchase_price_paise': purchasePricePaise,
+        'supplier': supplier,
         'source': source,
         'reason': reason,
         'note': note,

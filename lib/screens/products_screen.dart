@@ -561,11 +561,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
           ? ''
           : (existing.sellingPricePaise / 100).toStringAsFixed(0),
     );
-    final purchaseController = TextEditingController(
-      text: existing?.purchasePricePaise == null
-          ? ''
-          : ((existing!.purchasePricePaise!) / 100).toStringAsFixed(0),
-    );
     final gstController =
         TextEditingController(text: (existing?.gstPercent ?? 12).toString());
     final skuController = TextEditingController(text: existing?.sku ?? '');
@@ -663,13 +658,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   ),
                   const SizedBox(height: 10),
                   TextField(
-                    controller: purchaseController,
-                    keyboardType: TextInputType.number,
-                    decoration:
-                        const InputDecoration(labelText: 'Purchase Price'),
-                  ),
-                  const SizedBox(height: 10),
-                  TextField(
                     controller: gstController,
                     keyboardType: TextInputType.number,
                     decoration: const InputDecoration(labelText: 'GST %'),
@@ -747,8 +735,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 final name = nameController.text.trim();
                 final sellingRupees =
                     int.tryParse(sellingController.text.trim()) ?? -1;
-                final purchaseRupees =
-                    int.tryParse(purchaseController.text.trim());
                 final gstPercent = int.tryParse(gstController.text.trim()) ?? 0;
 
                 if (name.isEmpty) {
@@ -767,15 +753,6 @@ class _ProductsScreenState extends State<ProductsScreen> {
                   return;
                 }
 
-                if (purchaseRupees != null && purchaseRupees < 0) {
-                  ScaffoldMessenger.of(context).showSnackBar(
-                    const SnackBar(
-                      content: Text('Purchase Price cannot be negative.'),
-                    ),
-                  );
-                  return;
-                }
-
                 Navigator.pop(
                   context,
                   ProductUpsertInput(
@@ -783,8 +760,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                     category: category,
                     defaultUnit: defaultUnit,
                     sellingPricePaise: sellingRupees * 100,
-                    purchasePricePaise:
-                        purchaseRupees == null ? null : purchaseRupees * 100,
+                    purchasePricePaise: existing?.purchasePricePaise,
                     gstPercent: gstPercent,
                     sku: skuController.text.trim(),
                     manufacturerBarcode:
