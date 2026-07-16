@@ -148,13 +148,13 @@ class ProductInventoryRecord {
 
 class ProductRepository {
   static const List<String> allowedCategories = [
-    'Finished Product',
-    'Flower',
-    'Filler',
+    'Flowers',
+    'Fillers',
     'Foliage',
     'Packing',
-    'Accessory',
-    'Other',
+    'Accessories',
+    'Finished Products',
+    'Others',
   ];
 
   static const List<String> allowedUnits = [
@@ -171,22 +171,23 @@ class ProductRepository {
 
   static String defaultUnitForCategory(String category) {
     switch (category) {
-      case 'Flower':
+      case 'Flowers':
         return 'Stem';
-      case 'Filler':
+      case 'Fillers':
       case 'Foliage':
         return 'Bunch';
-      case 'Finished Product':
+      case 'Finished Products':
       case 'Packing':
-      case 'Accessory':
-      case 'Other':
+      case 'Accessories':
+      case 'Others':
       default:
         return 'Piece';
     }
   }
 
   String _categoryOrDefault(String value) {
-    return allowedCategories.contains(value) ? value : 'Other';
+    final trimmed = value.trim();
+    return trimmed.isEmpty ? 'Others' : trimmed;
   }
 
   String _unitOrDefault(String value) {
@@ -274,6 +275,22 @@ class ProductRepository {
     );
 
     return rows.map(_mapProductRecord).toList();
+  }
+
+  Future<ProductRecord?> getProductById(int id) async {
+    final db = await AppDatabase.instance.database;
+    final rows = await db.query(
+      'products',
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [id],
+      limit: 1,
+    );
+
+    if (rows.isEmpty) {
+      return null;
+    }
+
+    return _mapProductRecord(rows.first);
   }
 
   Future<int> createProduct(ProductUpsertInput input) async {
@@ -504,56 +521,157 @@ class ProductRepository {
     }).toList();
   }
 
-  Future<ProductLookupRecord?> findByLookup(String value) async {
-    final barcode = value.trim();
-    if (barcode.isEmpty) {
+  Future<List<ProductRecord>> listProductsMissingFlorapriseBarcode() async {
+    final db = await AppDatabase.instance.database;
+    final rows = await db.query(
+      'products',
+      where: '''
+        active = 1
+        AND deleted_at IS NULL
+        AND (floraprise_barcode IS NULL OR TRIM(floraprise_barcode) = '')
+      ''',
+      orderBy: 'name COLLATE NOCASE ASC',
+    );
+    return rows.map(_mapProductRecord).toList();
+  }
+
+  Future<String> generateFlorapriseBarcode(int productId) async {
+    final db = await AppDatabase.instance.database;
+    final now = DateTime.now().toIso8601String();
+    final generated = 'FLR-$productId';
+
+    await db.update(
+      'products',
+      {
+        'floraprise_barcode': generated,
+        'updated_at': now,
+      },
+      where: 'id = ? AND deleted_at IS NULL',
+      whereArgs: [productId],
+    );
+
+    return generated;
+  }
+
+  Future<ProductInventoryRecord?> lookupProductBySearchPriority(
+      String value) async {
+    final rawInput = value.trim();
+    if (rawInput.isEmpty) {
       return null;
     }
 
+    final needle = rawInput.toLowerCase();
+    final likeNeedle = '%$needle%';
     final db = await AppDatabase.instance.database;
+
     final rows = await db.rawQuery(
       '''
-      SELECT id, code, name, selling_price_paise, gst_percent, track_inventory
-      FROM products
-      WHERE deleted_at IS NULL
-        AND active = 1
+      SELECT
+        p.id,
+        p.code,
+        p.name,
+        p.category,
+        p.default_unit,
+        p.sku,
+        p.barcode,
+        p.manufacturer_barcode,
+        p.floraprise_barcode,
+        p.selling_price_paise,
+        p.purchase_price_paise,
+        p.gst_percent,
+        p.track_inventory,
+        p.active,
+        p.is_favorite,
+        COALESCE(i.current_qty, 0) AS current_qty,
+        COALESCE(i.min_qty, p.min_stock, 0) AS min_qty
+      FROM products p
+      LEFT JOIN inventory_items i ON i.product_id = p.id
+      WHERE p.active = 1
+        AND p.deleted_at IS NULL
         AND (
-          barcode = ?
-          OR manufacturer_barcode = ?
-          OR floraprise_barcode = ?
-          OR sku = ?
-          OR code = ?
+          LOWER(COALESCE(p.floraprise_barcode, '')) = ?
+          OR LOWER(COALESCE(p.manufacturer_barcode, '')) = ?
+          OR LOWER(COALESCE(p.barcode, '')) = ?
+          OR LOWER(COALESCE(p.sku, '')) = ?
+          OR LOWER(COALESCE(p.code, '')) = ?
+          OR LOWER(p.name) LIKE ?
         )
+      ORDER BY
+        CASE
+          WHEN LOWER(COALESCE(p.floraprise_barcode, '')) = ? THEN 1
+          WHEN LOWER(COALESCE(p.manufacturer_barcode, '')) = ? OR LOWER(COALESCE(p.barcode, '')) = ? THEN 2
+          WHEN LOWER(COALESCE(p.sku, '')) = ? OR LOWER(COALESCE(p.code, '')) = ? THEN 3
+          WHEN LOWER(p.name) LIKE ? THEN 4
+          ELSE 5
+        END,
+        p.name COLLATE NOCASE ASC
       LIMIT 1
       ''',
-      [barcode, barcode, barcode, barcode, barcode],
+      [
+        needle,
+        needle,
+        needle,
+        needle,
+        needle,
+        likeNeedle,
+        needle,
+        needle,
+        needle,
+        needle,
+        needle,
+        likeNeedle,
+      ],
     );
 
     if (rows.isEmpty) {
-      await db.insert('barcode_lookup_audit', {
-        'barcode': barcode,
-        'matched_product_id': null,
-        'requested_at': DateTime.now().toIso8601String(),
-      });
+      await _insertLookupAudit(rawInput, null);
       return null;
     }
 
     final row = rows.first;
     final id = row['id'] as int;
+    await _insertLookupAudit(rawInput, id);
 
-    await db.insert('barcode_lookup_audit', {
-      'barcode': barcode,
-      'matched_product_id': id,
-      'requested_at': DateTime.now().toIso8601String(),
-    });
+    final sku = (row['sku'] as String?)?.trim() ?? '';
+    final manufacturer = (row['manufacturer_barcode'] as String?)?.trim() ??
+        (row['barcode'] as String?)?.trim() ??
+        '';
+    final floraprise = (row['floraprise_barcode'] as String?)?.trim() ?? '';
 
-    return ProductLookupRecord(
+    return ProductInventoryRecord(
       id: id,
-      code: (row['code'] as String?) ?? 'P-$id',
+      code: (row['code'] as String?) ?? (sku.isEmpty ? 'P-$id' : sku),
       name: row['name'] as String,
+      category: (row['category'] as String?) ?? 'Other',
+      defaultUnit: (row['default_unit'] as String?) ?? 'Piece',
+      sku: sku,
+      barcode: manufacturer,
+      manufacturerBarcode: manufacturer,
+      florapriseBarcode: floraprise,
       sellingPricePaise: row['selling_price_paise'] as int,
+      purchasePricePaise: row['purchase_price_paise'] as int?,
       gstPercent: row['gst_percent'] as int,
       trackInventory: (row['track_inventory'] as int? ?? 0) == 1,
+      active: (row['active'] as int? ?? 1) == 1,
+      favorite: (row['is_favorite'] as int? ?? 0) == 1,
+      currentQty: row['current_qty'] as int,
+      minQty: row['min_qty'] as int,
+    );
+  }
+
+  Future<ProductLookupRecord?> findByLookup(String value) async {
+    final matched = await lookupProductBySearchPriority(value);
+    if (matched == null) {
+      return null;
+    }
+
+    return ProductLookupRecord(
+      id: matched.id,
+      code: matched.code,
+      name: matched.name,
+      sellingPricePaise: matched.sellingPricePaise,
+      gstPercent: matched.gstPercent,
+      trackInventory: matched.trackInventory,
     );
   }
 
@@ -647,5 +765,14 @@ class ProductRepository {
       where: 'product_id = ?',
       whereArgs: [productId],
     );
+  }
+
+  Future<void> _insertLookupAudit(String query, int? productId) async {
+    final db = await AppDatabase.instance.database;
+    await db.insert('barcode_lookup_audit', {
+      'barcode': query,
+      'matched_product_id': productId,
+      'requested_at': DateTime.now().toIso8601String(),
+    });
   }
 }

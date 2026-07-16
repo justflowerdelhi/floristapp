@@ -1,6 +1,8 @@
 import '../data/repositories/scheduler_repository.dart';
+import '../managers/associate_manager.dart';
 import '../managers/customer_manager.dart';
 import '../managers/inventory_manager.dart';
+import '../managers/occasion_manager.dart';
 import '../managers/order_manager.dart';
 import '../models/dashboard_summary.dart';
 
@@ -10,12 +12,16 @@ class DashboardManager {
     this._inventoryManager,
     this._customerManager,
     this._schedulerRepository,
+    this._occasionManager,
+    this._associateManager,
   );
 
   final OrderManager _orderManager;
   final InventoryManager _inventoryManager;
   final CustomerManager _customerManager;
   final SchedulerRepository _schedulerRepository;
+  final OccasionManager _occasionManager;
+  final AssociateManager _associateManager;
 
   Future<DashboardSummary> getTodaySummary() async {
     final orderSummary = await _orderManager.getTodaySummary();
@@ -24,6 +30,9 @@ class DashboardManager {
     final lowStockItems = await _inventoryManager.getLowStockItems(limit: 5);
     final todayBirthdays = await _customerManager.getTodayBirthdayCount();
     final todayTaskSummary = await _schedulerRepository.getTodaySummary();
+    final occasionSummary =
+      await _occasionManager.dashboardSummary(DateTime.now());
+    final activeAssociates = await _associateManager.getActiveAssociateCount();
 
     final lowStockList =
         lowStockItems.map((item) => LowStockItem.fromMap(item)).toList();
@@ -40,7 +49,14 @@ class DashboardManager {
       todayTaskCount: todayTaskSummary.pending,
       lowStockItems: lowStockCount,
       outOfStockItems: outOfStockCount,
-      todayBirthdays: todayBirthdays,
+      todayBirthdays: occasionSummary.birthdayCount > 0
+          ? occasionSummary.birthdayCount
+          : todayBirthdays,
+      todayFollowUps: occasionSummary.todayFollowUps,
+      todayFestivalCount: occasionSummary.festivalCount,
+      todayPendingPayments: occasionSummary.pendingPayments,
+      todayPurchaseListCount: 0,
+      activeAssociates: activeAssociates,
       lowStockList: lowStockList,
     );
   }

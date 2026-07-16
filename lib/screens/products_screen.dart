@@ -591,12 +591,14 @@ class _ProductsScreenState extends State<ProductsScreen> {
       builder: (context) => StatefulBuilder(
         builder: (context, setStateDialog) => AlertDialog(
           title: Text(existing == null ? 'Add Product' : 'Edit Product'),
-          content: SingleChildScrollView(
-            child: SizedBox(
-              width: 420,
-              child: Column(
-                mainAxisSize: MainAxisSize.min,
-                children: [
+          content: SizedBox(
+            width: double.maxFinite,
+            child: SingleChildScrollView(
+              child: ConstrainedBox(
+                constraints: const BoxConstraints(maxWidth: 420),
+                child: Column(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
                   TextField(
                     controller: nameController,
                     decoration:
@@ -724,6 +726,7 @@ class _ProductsScreenState extends State<ProductsScreen> {
                 ],
               ),
             ),
+          ),
           ),
           actions: [
             TextButton(

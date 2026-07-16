@@ -246,7 +246,7 @@ class AppLocalizationsHi extends AppLocalizations {
   String get printBill => 'बिल प्रिंट करें';
 
   @override
-  String get shareWhatsApp => 'व्हाट्सएप पर शेयर करें';
+  String get shareWhatsApp => 'व्हाट्सएप पर साझा करें';
 
   @override
   String get draftSaved => 'ड्राफ्ट सफलतापूर्वक सहेजा गया';
@@ -1468,4 +1468,112 @@ class AppLocalizationsHi extends AppLocalizations {
 
   @override
   String get mostSoldItems => 'सबसे ज्यादा बिकने वाले आइटम';
+
+  @override
+  String get purchaseList => 'खरीद सूची';
+
+  @override
+  String get todayPurchaseList => 'आज की खरीद सूची';
+
+  @override
+  String get addItem => 'आइटम जोड़ें';
+
+  @override
+  String get editItem => 'आइटम संपादित करें';
+
+  @override
+  String get deleteItem => 'आइटम हटाएं';
+
+  @override
+  String get product => 'उत्पाद';
+
+  @override
+  String get unit => 'इकाई';
+
+  @override
+  String get priority => 'प्राथमिकता';
+
+  @override
+  String get remarks => 'टिप्पणियां';
+
+  @override
+  String get purchased => 'खरीदा गया';
+
+  @override
+  String get all => 'सभी';
+
+  @override
+  String get high => 'उच्च';
+
+  @override
+  String get normal => 'सामान्य';
+
+  @override
+  String get low => 'निम्न';
+
+  @override
+  String get generateAutoSuggest => 'स्वत: सुझाव उत्पन्न करें';
+
+  @override
+  String get autoSuggestDescription => 'आइटम जोड़ें जहां वर्तमान स्टॉक < न्यूनतम स्टॉक';
+
+  @override
+  String get clearPurchased => 'खरीदे गए साफ़ करें';
+
+  @override
+  String get clearPurchasedConfirm => 'सभी खरीदे गए आइटम साफ़ करें?';
+
+  @override
+  String get noItems => 'खरीद सूची में कोई आइटम नहीं';
+
+  @override
+  String get addFirstItem => 'अपना पहला आइटम जोड़ें';
+
+  @override
+  String get selectProduct => 'उत्पाद चुनें';
+
+  @override
+  String get enterQuantity => 'मात्रा दर्ज करें';
+
+  @override
+  String get enterSupplier => 'आपूर्तिकर्ता दर्ज करें (वैकल्पिक)';
+
+  @override
+  String get enterRemarks => 'टिप्पणियां दर्ज करें (वैकल्पिक)';
+
+  @override
+  String get itemAdded => 'आइटम सफलतापूर्वक जोड़ा गया';
+
+  @override
+  String get itemUpdated => 'आइटम सफलतापूर्वक�पडेट किया गया';
+
+  @override
+  String get itemDeleted => 'आइटम सफलतापूर्वक हटाया गया';
+
+  @override
+  String get failedToAdd => 'आइटम जोड़ने में विफल';
+
+  @override
+  String get failedToUpdate => 'आइटम अपडेट करने में विफल';
+
+  @override
+  String get failedToDelete => 'आइटम हटाने में विफल';
+
+  @override
+  String get fillers => 'फिलर';
+
+  @override
+  String get foliage => 'पत्ते';
+
+  @override
+  String get packing => 'पैकिंग';
+
+  @override
+  String get accessories => 'सहायक उपकरण';
+
+  @override
+  String get others => 'अन्य';
+
+  @override
+  String get generate => 'उत्पन्न करें';
 }

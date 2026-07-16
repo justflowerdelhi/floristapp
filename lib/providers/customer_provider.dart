@@ -82,6 +82,15 @@ class CustomerProvider extends ChangeNotifier {
     return '$day/$month/${dt.year}';
   }
 
+  String _formatMonthDay(String value) {
+    final parts = value.split('-');
+    if (parts.length != 2) return '-';
+    final month = int.tryParse(parts[0]);
+    final day = int.tryParse(parts[1]);
+    if (month == null || day == null) return '-';
+    return '${day.toString().padLeft(2, '0')}/${month.toString().padLeft(2, '0')}';
+  }
+
   Future<void> loadCustomers() async {
     _isLoading = true;
     _error = null;
@@ -97,7 +106,12 @@ class CustomerProvider extends ChangeNotifier {
               'phone': record.phone,
               'createdAt': record.createdAt,
               'lastOrder': _formatLastOrder(record.lastOrderAt),
-              'birthday': '-',
+              'birthday': _formatMonthDay(record.birthdayMd),
+              'birthdayMd': record.birthdayMd,
+              'anniversaryMd': record.anniversaryMd,
+              'company': record.company,
+              'department': record.department,
+              'notes': record.notes,
               'pendingPaymentPaise': record.pendingPaymentPaise,
               'pendingPayment': _formatPaise(record.pendingPaymentPaise),
               'totalOrders': record.totalOrders,
@@ -188,10 +202,20 @@ class CustomerProvider extends ChangeNotifier {
     notifyListeners();
 
     try {
+      final existing = _customers.cast<Map<String, dynamic>>().firstWhere(
+            (row) => row['id'] == id,
+            orElse: () => const <String, dynamic>{},
+          );
+
       await _customerManager.updateCustomer(
         id: id,
         phone: phone,
         name: name,
+        birthdayMd: (existing['birthdayMd'] as String?) ?? '',
+        anniversaryMd: (existing['anniversaryMd'] as String?) ?? '',
+        company: (existing['company'] as String?) ?? '',
+        department: (existing['department'] as String?) ?? '',
+        notes: (existing['notes'] as String?) ?? '',
       );
 
       await loadCustomers();

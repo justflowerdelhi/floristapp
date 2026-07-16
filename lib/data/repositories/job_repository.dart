@@ -24,4 +24,17 @@ class JobRepository {
       'created_at': DateTime.now().toIso8601String(),
     });
   }
+
+  Future<void> enqueueBarcodePrintJob({
+    required int productId,
+    required Map<String, dynamic> payload,
+  }) async {
+    final db = await AppDatabase.instance.database;
+    await db.insert('barcode_print_jobs', {
+      'product_id': productId,
+      'payload_json': jsonEncode(payload),
+      'status': 'pending',
+      'created_at': DateTime.now().toIso8601String(),
+    });
+  }
 }

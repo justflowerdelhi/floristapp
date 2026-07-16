@@ -3018,6 +3018,222 @@ abstract class AppLocalizations {
   /// In en, this message translates to:
   /// **'Most sold items'**
   String get mostSoldItems;
+
+  /// No description provided for @purchaseList.
+  ///
+  /// In en, this message translates to:
+  /// **'Purchase List'**
+  String get purchaseList;
+
+  /// No description provided for @todayPurchaseList.
+  ///
+  /// In en, this message translates to:
+  /// **'Today\'s Purchase List'**
+  String get todayPurchaseList;
+
+  /// No description provided for @addItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Add Item'**
+  String get addItem;
+
+  /// No description provided for @editItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Edit Item'**
+  String get editItem;
+
+  /// No description provided for @deleteItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Delete Item'**
+  String get deleteItem;
+
+  /// No description provided for @product.
+  ///
+  /// In en, this message translates to:
+  /// **'Product'**
+  String get product;
+
+  /// No description provided for @unit.
+  ///
+  /// In en, this message translates to:
+  /// **'Unit'**
+  String get unit;
+
+  /// No description provided for @priority.
+  ///
+  /// In en, this message translates to:
+  /// **'Priority'**
+  String get priority;
+
+  /// No description provided for @remarks.
+  ///
+  /// In en, this message translates to:
+  /// **'Remarks'**
+  String get remarks;
+
+  /// No description provided for @purchased.
+  ///
+  /// In en, this message translates to:
+  /// **'Purchased'**
+  String get purchased;
+
+  /// No description provided for @all.
+  ///
+  /// In en, this message translates to:
+  /// **'All'**
+  String get all;
+
+  /// No description provided for @high.
+  ///
+  /// In en, this message translates to:
+  /// **'High'**
+  String get high;
+
+  /// No description provided for @normal.
+  ///
+  /// In en, this message translates to:
+  /// **'Normal'**
+  String get normal;
+
+  /// No description provided for @low.
+  ///
+  /// In en, this message translates to:
+  /// **'Low'**
+  String get low;
+
+  /// No description provided for @generateAutoSuggest.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate Auto-Suggest'**
+  String get generateAutoSuggest;
+
+  /// No description provided for @autoSuggestDescription.
+  ///
+  /// In en, this message translates to:
+  /// **'Add items where Current Stock < Minimum Stock'**
+  String get autoSuggestDescription;
+
+  /// No description provided for @clearPurchased.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear Purchased'**
+  String get clearPurchased;
+
+  /// No description provided for @clearPurchasedConfirm.
+  ///
+  /// In en, this message translates to:
+  /// **'Clear all purchased items?'**
+  String get clearPurchasedConfirm;
+
+  /// No description provided for @noItems.
+  ///
+  /// In en, this message translates to:
+  /// **'No items in purchase list'**
+  String get noItems;
+
+  /// No description provided for @addFirstItem.
+  ///
+  /// In en, this message translates to:
+  /// **'Add your first item'**
+  String get addFirstItem;
+
+  /// No description provided for @selectProduct.
+  ///
+  /// In en, this message translates to:
+  /// **'Select Product'**
+  String get selectProduct;
+
+  /// No description provided for @enterQuantity.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter Quantity'**
+  String get enterQuantity;
+
+  /// No description provided for @enterSupplier.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter Supplier (Optional)'**
+  String get enterSupplier;
+
+  /// No description provided for @enterRemarks.
+  ///
+  /// In en, this message translates to:
+  /// **'Enter Remarks (Optional)'**
+  String get enterRemarks;
+
+  /// No description provided for @itemAdded.
+  ///
+  /// In en, this message translates to:
+  /// **'Item added successfully'**
+  String get itemAdded;
+
+  /// No description provided for @itemUpdated.
+  ///
+  /// In en, this message translates to:
+  /// **'Item updated successfully'**
+  String get itemUpdated;
+
+  /// No description provided for @itemDeleted.
+  ///
+  /// In en, this message translates to:
+  /// **'Item deleted successfully'**
+  String get itemDeleted;
+
+  /// No description provided for @failedToAdd.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to add item'**
+  String get failedToAdd;
+
+  /// No description provided for @failedToUpdate.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to update item'**
+  String get failedToUpdate;
+
+  /// No description provided for @failedToDelete.
+  ///
+  /// In en, this message translates to:
+  /// **'Failed to delete item'**
+  String get failedToDelete;
+
+  /// No description provided for @fillers.
+  ///
+  /// In en, this message translates to:
+  /// **'Fillers'**
+  String get fillers;
+
+  /// No description provided for @foliage.
+  ///
+  /// In en, this message translates to:
+  /// **'Foliage'**
+  String get foliage;
+
+  /// No description provided for @packing.
+  ///
+  /// In en, this message translates to:
+  /// **'Packing'**
+  String get packing;
+
+  /// No description provided for @accessories.
+  ///
+  /// In en, this message translates to:
+  /// **'Accessories'**
+  String get accessories;
+
+  /// No description provided for @others.
+  ///
+  /// In en, this message translates to:
+  /// **'Others'**
+  String get others;
+
+  /// No description provided for @generate.
+  ///
+  /// In en, this message translates to:
+  /// **'Generate'**
+  String get generate;
 }
 
 class _AppLocalizationsDelegate extends LocalizationsDelegate<AppLocalizations> {

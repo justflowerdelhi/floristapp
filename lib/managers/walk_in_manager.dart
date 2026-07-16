@@ -63,7 +63,11 @@ class WalkInManager {
       name: session.customerName,
     );
 
-    final totals = _pricingManager.computeTotals(session.lines);
+    final totals = _pricingManager.computeTotals(
+      lines: session.lines,
+      billDiscountType: session.billDiscountType,
+      billDiscountValue: session.billDiscountValue,
+    );
     final draftId = await _orderManager.saveDraft(
       session: session,
       totals: totals,
@@ -86,7 +90,11 @@ class WalkInManager {
       name: session.customerName,
     );
 
-    final totals = _pricingManager.computeTotals(session.lines);
+    final totals = _pricingManager.computeTotals(
+      lines: session.lines,
+      billDiscountType: session.billDiscountType,
+      billDiscountValue: session.billDiscountValue,
+    );
     final paymentValidation = _pricingManager.validatePayments(
       grandTotalPaise: totals.grandTotalPaise,
       payments: session.payments,
@@ -142,6 +150,10 @@ class WalkInManager {
   }
 
   int currentGrandTotal(WalkInSession session) {
-    return _pricingManager.computeTotals(session.lines).grandTotalPaise;
+    return _pricingManager.computeTotals(
+      lines: session.lines,
+      billDiscountType: session.billDiscountType,
+      billDiscountValue: session.billDiscountValue,
+    ).grandTotalPaise;
   }
 }

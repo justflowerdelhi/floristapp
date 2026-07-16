@@ -87,7 +87,7 @@ class AppLocalizationsGu extends AppLocalizations {
   String get minimumStock => 'ન્યૂનતમ સ્ટોક';
 
   @override
-  String get supplier => 'સપ્લાયર';
+  String get supplier => 'પુરવઠાકર્તા';
 
   @override
   String get addStock => 'સ્ટોક ઉમેરો';
@@ -246,7 +246,7 @@ class AppLocalizationsGu extends AppLocalizations {
   String get printBill => 'બિલ પ્રિન્ટ કરો';
 
   @override
-  String get shareWhatsApp => 'વ્હોટ્સએપ પર શેર કરો';
+  String get shareWhatsApp => 'વ્હેટ્સએપ પર શેર કરો';
 
   @override
   String get draftSaved => 'ડ્રાફ્ટ સફળતાપૂર્વક સાચવાયો';
@@ -1155,7 +1155,7 @@ class AppLocalizationsGu extends AppLocalizations {
   String get today => 'આજે';
 
   @override
-  String get pending => 'લંબિત';
+  String get pending => 'બાકી';
 
   @override
   String get completed => 'પૂર્ણ';
@@ -1468,4 +1468,112 @@ class AppLocalizationsGu extends AppLocalizations {
 
   @override
   String get mostSoldItems => 'સૌથી વધુ વેચાતા આઇટમ્સ';
+
+  @override
+  String get purchaseList => 'ખરીદ સૂચિ';
+
+  @override
+  String get todayPurchaseList => 'આજની ખરીદ સૂચિ';
+
+  @override
+  String get addItem => 'આઇટમ ઉમેરો';
+
+  @override
+  String get editItem => 'આઇટમ સુધારો';
+
+  @override
+  String get deleteItem => 'આઇટમ કાઢી નાખો';
+
+  @override
+  String get product => 'ઉત્પાદન';
+
+  @override
+  String get unit => 'એકમ';
+
+  @override
+  String get priority => 'પ્રાથમિકતા';
+
+  @override
+  String get remarks => 'ટિપ્પણીઓ';
+
+  @override
+  String get purchased => 'ખરીદેલ';
+
+  @override
+  String get all => 'બધા';
+
+  @override
+  String get high => 'ઉચ્ચ';
+
+  @override
+  String get normal => 'સામાન્ય';
+
+  @override
+  String get low => 'નીચું';
+
+  @override
+  String get generateAutoSuggest => 'ઓટો-સુઝાવ બનાવો';
+
+  @override
+  String get autoSuggestDescription => 'આઇટમ્સ ઉમેરો જ્યાં વર્તમાન સ્ટોક < ન્યૂનતમ સ્ટોક';
+
+  @override
+  String get clearPurchased => 'ખરીદેલા સાફ કરો';
+
+  @override
+  String get clearPurchasedConfirm => 'બધા ખરીદેલા આઇટમ્સ સાફ કરો?';
+
+  @override
+  String get noItems => 'ખરીદ સૂચિમાં કોઈ આઇટમ નથી';
+
+  @override
+  String get addFirstItem => 'તમારો પ્રથમ આઇટમ ઉમેરો';
+
+  @override
+  String get selectProduct => 'ઉત્પાદન પસંદ કરો';
+
+  @override
+  String get enterQuantity => 'જથ્થો દાખલ કરો';
+
+  @override
+  String get enterSupplier => 'પુરવઠાકર્તા દાખલ કરો (વૈકલ્પિક)';
+
+  @override
+  String get enterRemarks => 'ટિપ્પણીઓ દાખલ કરો (વૈકલ્પિક)';
+
+  @override
+  String get itemAdded => 'આઇટમ સફળતાપૂર્વક ઉમેરાયો';
+
+  @override
+  String get itemUpdated => 'આઇટમ સફળતાપૂર્વક અપડેટ થયો';
+
+  @override
+  String get itemDeleted => 'આઇટમ સફળતાપૂર્વક કાઢી નાખવામાં આવ્યો';
+
+  @override
+  String get failedToAdd => 'આઇટમ ઉમેરવામાં નિષ્ફળ';
+
+  @override
+  String get failedToUpdate => 'આઇટમ અપડેટ કરવામાં નિષ્ફળ';
+
+  @override
+  String get failedToDelete => 'આઇટમ કાઢી નાખવામાં નિષ્ફળ';
+
+  @override
+  String get fillers => 'ફિલર';
+
+  @override
+  String get foliage => 'પાંદડા';
+
+  @override
+  String get packing => 'પેકિંગ';
+
+  @override
+  String get accessories => 'સાધનો';
+
+  @override
+  String get others => 'અન્ય';
+
+  @override
+  String get generate => 'બનાવો';
 }

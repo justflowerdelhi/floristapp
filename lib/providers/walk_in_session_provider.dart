@@ -35,6 +35,34 @@ class WalkInSessionProvider extends ChangeNotifier {
     }
   }
 
+  Future<void> initializeWithCustomer(
+    FulfilmentType type, {
+    required int customerId,
+    required String customerName,
+    required String customerPhone,
+    String recipientName = '',
+    String occasion = '',
+  }) async {
+    _isBusy = true;
+    _error = null;
+    notifyListeners();
+    try {
+      _session = await _walkInManager.startOrResume(type);
+      _session = _session.copyWith(
+        customerPhone: customerPhone,
+        customerName: customerName,
+        recipientName: recipientName,
+        occasion: occasion,
+      );
+    } catch (e) {
+      _error = e.toString();
+      _session = WalkInSession.empty(type);
+    } finally {
+      _isBusy = false;
+      notifyListeners();
+    }
+  }
+
   void patchSession(WalkInSession next) {
     _session = next;
     notifyListeners();

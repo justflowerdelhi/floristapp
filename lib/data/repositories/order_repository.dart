@@ -54,17 +54,6 @@ class OrderRepository {
     }
   }
 
-  String _paymentMethodToDb(PaymentMethod method) {
-    switch (method) {
-      case PaymentMethod.cash:
-        return 'cash';
-      case PaymentMethod.upi:
-        return 'upi';
-      case PaymentMethod.card:
-        return 'card';
-    }
-  }
-
   Future<WalkInSession?> getLatestDraft(FulfilmentType type) async {
     final db = await AppDatabase.instance.database;
     final fulfilment = _fulfilmentToDb(type);
@@ -111,6 +100,8 @@ class OrderRepository {
               unitPricePaise: row['unit_price_paise'] as int,
               gstPercent: row['gst_percent'] as int,
               discountPaise: row['discount_paise'] as int,
+              discountType: row['discount_type'] as String?,
+              discountValue: row['discount_value'] as int?,
               source: row['source'] as String,
             ),
           )
@@ -139,9 +130,12 @@ class OrderRepository {
               },
               amountPaise: row['amount_paise'] as int,
               reference: row['reference'] as String?,
+              methodCode: row['method'] as String,
             ),
           )
           .toList(),
+      billDiscountType: order['bill_discount_type'] as String?,
+      billDiscountValue: order['bill_discount_value'] as int?,
     );
   }
 
@@ -175,8 +169,17 @@ class OrderRepository {
         'subtotal_paise': totals.subtotalPaise,
         'gst_total_paise': totals.gstTotalPaise,
         'discount_total_paise': totals.discountTotalPaise,
+        'bill_discount_type': session.billDiscountType,
+        'bill_discount_value': session.billDiscountValue,
         'round_off_paise': totals.roundOffPaise,
         'grand_total_paise': totals.grandTotalPaise,
+        'is_paid': session.payments.fold<int>(
+                  0,
+                  (sum, payment) => sum + payment.amountPaise,
+                ) >=
+                totals.grandTotalPaise
+            ? 1
+            : 0,
         'updated_at': now,
         'created_at': now,
       };
@@ -225,6 +228,8 @@ class OrderRepository {
           'unit_price_paise': line.unitPricePaise,
           'gst_percent': line.gstPercent,
           'discount_paise': line.discountPaise,
+          'discount_type': line.discountType,
+          'discount_value': line.discountValue,
           'line_subtotal_paise': subtotal,
           'line_gst_paise': gst,
           'line_total_paise': total,
@@ -235,7 +240,7 @@ class OrderRepository {
       for (final payment in session.payments) {
         await txn.insert('order_payments', {
           'order_id': orderId,
-          'method': _paymentMethodToDb(payment.method),
+          'method': payment.persistenceMethod,
           'amount_paise': payment.amountPaise,
           'reference': payment.reference,
           'created_at': now,
@@ -450,11 +455,19 @@ class OrderRepository {
 
   Future<OrderDetailHeader?> getOrderDetailHeader(int orderId) async {
     final db = await AppDatabase.instance.database;
-    final rows = await db.query(
-      'orders',
-      where: 'id = ?',
-      whereArgs: [orderId],
-      limit: 1,
+    final rows = await db.rawQuery(
+      '''
+      SELECT o.*,
+        COALESCE((
+          SELECT SUM(op.amount_paise)
+          FROM order_payments op
+          WHERE op.order_id = o.id
+        ), 0) AS paid_amount_paise
+      FROM orders o
+      WHERE o.id = ?
+      LIMIT 1
+      ''',
+      [orderId],
     );
     if (rows.isEmpty) {
       return null;
@@ -476,6 +489,11 @@ class OrderRepository {
       scheduledAt: row['scheduled_at'] == null
           ? null
           : DateTime.tryParse(row['scheduled_at'] as String),
+      occasion: (row['occasion'] as String?) ?? '-',
+      deliverySlot: (row['delivery_slot'] as String?) ?? '-',
+      cardMessage: (row['card_message'] as String?) ?? '',
+      isPaid: (row['is_paid'] as int?) ?? 0,
+      paidAmountPaise: (row['paid_amount_paise'] as int?) ?? 0,
     );
   }
 

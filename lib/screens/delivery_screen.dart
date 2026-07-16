@@ -8,19 +8,37 @@ import 'package:url_launcher/url_launcher.dart';
 
 import '../l10n/app_localizations.dart';
 import '../managers/business_settings_manager.dart';
+import '../data/repositories/product_repository.dart';
 import '../models/payment_split.dart';
 import '../models/walk_in_enums.dart';
 import '../models/walk_in_line_item.dart';
 import '../models/walk_in_session.dart';
 import '../providers/design_provider.dart';
 import '../providers/walk_in_session_provider.dart';
+import '../services/discount_service.dart';
 import '../utils/locale_formatter.dart';
+import '../widgets/bill_discount_dialog.dart';
+import '../widgets/camera_barcode_scanner_page.dart';
 import '../widgets/common_widgets.dart';
+import '../widgets/line_item_discount_dialog.dart';
 import '../widgets/product_picker_sheet.dart';
 import 'my_designs_screen.dart';
 
 class DeliveryScreen extends StatefulWidget {
-  const DeliveryScreen({super.key});
+  const DeliveryScreen({
+    super.key,
+    this.prefillCustomerId,
+    this.prefillCustomerName,
+    this.prefillCustomerPhone,
+    this.prefillRecipientName,
+    this.prefillOccasion,
+  });
+
+  final int? prefillCustomerId;
+  final String? prefillCustomerName;
+  final String? prefillCustomerPhone;
+  final String? prefillRecipientName;
+  final String? prefillOccasion;
 
   @override
   State<DeliveryScreen> createState() => _DeliveryScreenState();
@@ -32,6 +50,7 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
 
   final BusinessSettingsManager _businessSettingsManager =
       BusinessSettingsManager();
+  final ProductRepository _productRepository = ProductRepository();
   final List<_ProductItem> _products = [];
   final TextEditingController _recipientPhoneController =
       TextEditingController();
@@ -47,6 +66,9 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       TextEditingController();
   final TextEditingController _senderPhoneController = TextEditingController();
   final TextEditingController _senderNameController = TextEditingController();
+  final TextEditingController _amountReceivedController =
+      TextEditingController();
+  String _paymentStatus = 'Paid';
   String? _selectedPayment;
   DateTime? _deliveryDate;
   String? _selectedDeliverySlot;
@@ -57,10 +79,28 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   String _shopName = 'My Flower Shop';
   String _businessPhone = '';
   String _businessAddress = '';
+  String? _billDiscountType;
+  int? _billDiscountValue;
 
   @override
   void initState() {
     super.initState();
+
+    // Prefill data if provided
+    if (widget.prefillCustomerPhone != null) {
+      _senderPhoneController.text = widget.prefillCustomerPhone!;
+    }
+    if (widget.prefillCustomerName != null) {
+      _senderNameController.text = widget.prefillCustomerName!;
+    }
+    if (widget.prefillOccasion != null) {
+      // Delivery screen may not have an occasion field, but we can store it
+      // For now, we'll skip this as delivery screen structure is different
+    }
+    if (widget.prefillRecipientName != null) {
+      _recipientNameController.text = widget.prefillRecipientName!;
+    }
+
     WidgetsBinding.instance.addPostFrameCallback((_) {
       _loadBusinessSettings();
       _loadDraftSession();
@@ -97,30 +137,91 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     _deliveryChargeController.dispose();
     _senderPhoneController.dispose();
     _senderNameController.dispose();
+    _amountReceivedController.dispose();
     super.dispose();
   }
 
   int get _subtotalPaise {
-    return _products.fold(0, (sum, product) {
+    var subtotal = 0;
+    for (final product in _products) {
       final unitPaise = _parseCurrencyToPaise(product.price);
-      return sum + (unitPaise * product.quantity);
-    });
+      final lineSubtotal = unitPaise * product.quantity;
+      var lineTotal = lineSubtotal;
+      if (product.discountType != null && product.discountValue != null) {
+        final lineDiscount = DiscountService.calculateLineDiscount(
+          lineSubtotalPaise: lineSubtotal,
+          discountType: product.discountType!,
+          discountValue: product.discountValue!,
+        );
+        lineTotal -= lineDiscount;
+      }
+      subtotal += lineTotal;
+    }
+    return subtotal;
   }
 
   int get _gstAmountPaise {
     if (!_gstRegistered) {
       return 0;
     }
-    return _products.fold(0, (sum, product) {
+
+    var gstTotal = 0;
+    for (final product in _products) {
       final unitPaise = _parseCurrencyToPaise(product.price);
       final lineSubtotal = unitPaise * product.quantity;
-      final gst = (lineSubtotal * product.gstPercent) ~/ 100;
-      return sum + gst;
-    });
+      var lineTotal = lineSubtotal;
+      if (product.discountType != null && product.discountValue != null) {
+        final lineDiscount = DiscountService.calculateLineDiscount(
+          lineSubtotalPaise: lineSubtotal,
+          discountType: product.discountType!,
+          discountValue: product.discountValue!,
+        );
+        lineTotal -= lineDiscount;
+      }
+
+      final lineGst = (lineTotal * product.gstPercent / 100).round();
+      gstTotal += lineGst;
+    }
+
+    return gstTotal;
   }
 
   int get _totalAmountPaise {
-    return _subtotalPaise + _gstAmountPaise;
+    var subtotal = _subtotalPaise;
+
+    var gstTotal = 0;
+    for (final product in _products) {
+      final unitPaise = _parseCurrencyToPaise(product.price);
+      final lineSubtotal = unitPaise * product.quantity;
+      var lineTotal = lineSubtotal;
+      if (product.discountType != null && product.discountValue != null) {
+        final lineDiscount = DiscountService.calculateLineDiscount(
+          lineSubtotalPaise: lineSubtotal,
+          discountType: product.discountType!,
+          discountValue: product.discountValue!,
+        );
+        lineTotal -= lineDiscount;
+      }
+
+      final lineGst = (lineTotal * product.gstPercent / 100).round();
+      gstTotal += lineGst;
+    }
+
+    final billDiscount = _billDiscountType != null && _billDiscountValue != null
+        ? DiscountService.calculateBillDiscount(
+            subtotalPaise: subtotal,
+            discountType: _billDiscountType!,
+            discountValue: _billDiscountValue!,
+          )
+        : 0;
+
+    final afterBillDiscount = subtotal - billDiscount;
+    final unrounded = afterBillDiscount + gstTotal;
+    final paise = unrounded % 100;
+    final roundOff = paise >= 50 ? (100 - paise) : -paise;
+    final grandTotal = unrounded + roundOff;
+
+    return grandTotal;
   }
 
   Future<void> _loadDraftSession() async {
@@ -141,9 +242,14 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
               quantity: line.quantity,
               price: _formatPaise(context, line.unitPricePaise),
               unit: 'Piece',
-              discount: line.discountPaise > 0
-                  ? _formatPaise(context, line.discountPaise)
+              discount: line.discountType != null && line.discountValue != null
+                  ? DiscountService.getDiscountDisplayText(
+                      discountType: line.discountType!,
+                      discountValue: line.discountValue!,
+                    )
                   : null,
+              discountType: line.discountType,
+              discountValue: line.discountValue,
               gstPercent: line.gstPercent,
               source: line.source,
             ),
@@ -160,6 +266,8 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       _cardMessageController.text = session.cardMessage;
       _specialInstructionsController.text = session.specialInstructions;
       _deliveryDate = session.scheduledAt;
+      _billDiscountType = session.billDiscountType;
+      _billDiscountValue = session.billDiscountValue;
       if (session.deliverySlot.startsWith('custom_')) {
         _selectedDeliverySlot = 'custom';
         final raw = session.deliverySlot.replaceFirst('custom_', '');
@@ -193,10 +301,24 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
         _upsertDeliveryChargeLine();
       }
 
-      if (session.payments.length == 1) {
-        _selectedPayment = _paymentToLabel(session.payments.first.method);
-      } else if (session.payments.length > 1) {
-        _selectedPayment = 'Mixed';
+      final receivedPaise = session.payments.fold<int>(
+        0,
+        (sum, payment) => sum + payment.amountPaise,
+      );
+      if (receivedPaise <= 0) {
+        _paymentStatus = 'Pending';
+        _selectedPayment = null;
+        _amountReceivedController.text = '0';
+      } else if (receivedPaise < _totalAmountPaise) {
+        _paymentStatus = 'Partial';
+        _selectedPayment = _paymentToLabel(session.payments.first);
+        _amountReceivedController.text =
+            (receivedPaise / 100).toStringAsFixed(2);
+      } else {
+        _paymentStatus = 'Paid';
+        _selectedPayment = _paymentToLabel(session.payments.first);
+        _amountReceivedController.text =
+            (_totalAmountPaise / 100).toStringAsFixed(2);
       }
     });
   }
@@ -306,19 +428,58 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                                 fontSize: 12,
                               ),
                             ),
+                            if (product.discount != null &&
+                                product.discount!.isNotEmpty) ...[
+                              const SizedBox(height: 2),
+                              Text(
+                                'Discount: ${product.discount}',
+                                style: TextStyle(
+                                  color: Colors.green.shade700,
+                                  fontSize: 12,
+                                  fontWeight: FontWeight.w600,
+                                ),
+                              ),
+                            ],
                           ],
                         ),
                       ),
-                      IconButton(
-                        icon: const Icon(Icons.close, size: 18),
-                        onPressed: () {
-                          setState(() {
-                            final removed = _products.removeAt(index);
-                            if (removed.source == _deliveryChargeSource) {
-                              _deliveryChargeController.text = '0';
-                            }
-                          });
+                      PopupMenuButton<String>(
+                        icon: const Icon(Icons.more_vert, size: 18),
+                        onSelected: (value) async {
+                          if (value == 'discount') {
+                            await _showLineItemDiscountDialog(index);
+                          } else if (value == 'remove') {
+                            setState(() {
+                              final removed = _products.removeAt(index);
+                              if (removed.source == _deliveryChargeSource) {
+                                _deliveryChargeController.text = '0';
+                              }
+                            });
+                          }
                         },
+                        itemBuilder: (context) => [
+                          const PopupMenuItem(
+                            value: 'discount',
+                            child: Row(
+                              children: [
+                                Icon(Icons.discount, size: 18),
+                                SizedBox(width: 8),
+                                Text('Discount'),
+                              ],
+                            ),
+                          ),
+                          const PopupMenuItem(
+                            value: 'remove',
+                            child: Row(
+                              children: [
+                                Icon(Icons.delete, size: 18, color: Colors.red),
+                                SizedBox(width: 8),
+                                Text('Remove',
+                                    style: TextStyle(color: Colors.red)),
+                              ],
+                            ),
+                          ),
+                        ],
                       ),
                     ],
                   ),
@@ -755,6 +916,16 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
   }
 
   Widget _buildPaymentSection(ColorScheme colorScheme, AppLocalizations l10n) {
+    final receivedPaise = _paymentStatus == 'Paid'
+        ? _totalAmountPaise
+        : _paymentStatus == 'Pending'
+            ? 0
+            : _parseCurrencyToPaise(_amountReceivedController.text);
+    final balancePaise = (_totalAmountPaise - receivedPaise).clamp(
+      0,
+      _totalAmountPaise,
+    );
+
     return Column(
       crossAxisAlignment: CrossAxisAlignment.start,
       children: [
@@ -766,15 +937,82 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
           ),
         ),
         const SizedBox(height: 8),
-        Wrap(
-          spacing: 6,
-          runSpacing: 6,
-          children: [
-            _buildPaymentChip(l10n.cash, Icons.payments, colorScheme),
-            _buildPaymentChip(l10n.upi, Icons.qr_code_scanner, colorScheme),
-            _buildPaymentChip(l10n.card, Icons.credit_card, colorScheme),
-            _buildPaymentChip(l10n.mixed, Icons.call_split, colorScheme),
-          ],
+        AppCard(
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              DropdownButtonFormField<String>(
+                initialValue: _paymentStatus,
+                decoration: const InputDecoration(labelText: 'Payment Status'),
+                items: const [
+                  DropdownMenuItem(value: 'Paid', child: Text('Paid')),
+                  DropdownMenuItem(value: 'Partial', child: Text('Partial')),
+                  DropdownMenuItem(value: 'Pending', child: Text('Pending')),
+                ],
+                onChanged: (value) {
+                  if (value == null) return;
+                  setState(() {
+                    _paymentStatus = value;
+                    if (value == 'Paid') {
+                      _amountReceivedController.text =
+                          (_totalAmountPaise / 100).toStringAsFixed(2);
+                    } else if (value == 'Pending') {
+                      _amountReceivedController.text = '0';
+                    }
+                  });
+                },
+              ),
+              if (_paymentStatus != 'Pending') ...[
+                const SizedBox(height: 12),
+                const Text(
+                  'Payment Mode',
+                  style: TextStyle(fontWeight: FontWeight.w600),
+                ),
+                const SizedBox(height: 8),
+                Wrap(
+                  spacing: 6,
+                  runSpacing: 6,
+                  children: [
+                    _buildPaymentChip('Cash', Icons.payments, colorScheme),
+                    _buildPaymentChip(
+                        'UPI', Icons.qr_code_scanner, colorScheme),
+                    _buildPaymentChip('Card', Icons.credit_card, colorScheme),
+                    _buildPaymentChip(
+                        'Bank', Icons.account_balance, colorScheme),
+                    _buildPaymentChip('Other', Icons.more_horiz, colorScheme),
+                  ],
+                ),
+              ],
+              const SizedBox(height: 12),
+              TextField(
+                controller: _amountReceivedController,
+                readOnly: _paymentStatus != 'Partial',
+                keyboardType:
+                    const TextInputType.numberWithOptions(decimal: true),
+                decoration: const InputDecoration(
+                  labelText: 'Amount Received',
+                  prefixText: '₹ ',
+                ),
+                onChanged: (_) => setState(() {}),
+              ),
+              const SizedBox(height: 12),
+              Row(
+                mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                children: [
+                  const Text('Balance'),
+                  Text(
+                    _formatPaise(context, balancePaise),
+                    style: TextStyle(
+                      fontWeight: FontWeight.bold,
+                      color: balancePaise > 0
+                          ? colorScheme.error
+                          : colorScheme.primary,
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
         ),
       ],
     );
@@ -875,6 +1113,41 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                     ),
                   ],
                 ),
+              const SizedBox(height: 4),
+              InkWell(
+                onTap: _showBillDiscountDialog,
+                child: Row(
+                  mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                  children: [
+                    Text(
+                      'Bill Discount',
+                      style: TextStyle(
+                        fontSize: 14,
+                        color: _billDiscountType != null
+                            ? Colors.green
+                            : Colors.grey,
+                        fontWeight:
+                            _billDiscountType != null ? FontWeight.w600 : null,
+                      ),
+                    ),
+                    Text(
+                      _billDiscountType != null && _billDiscountValue != null
+                          ? DiscountService.getDiscountDisplayText(
+                              discountType: _billDiscountType!,
+                              discountValue: _billDiscountValue!,
+                            )
+                          : 'Add',
+                      style: TextStyle(
+                        fontSize: 16,
+                        fontWeight: FontWeight.w500,
+                        color: _billDiscountType != null
+                            ? Colors.green
+                            : Colors.grey,
+                      ),
+                    ),
+                  ],
+                ),
+              ),
               const Divider(height: 16),
               Row(
                 mainAxisAlignment: MainAxisAlignment.spaceBetween,
@@ -1007,12 +1280,18 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     );
   }
 
-  void _showBarcodeScanner(BuildContext context) {
-    ScaffoldMessenger.of(context).showSnackBar(
-      const SnackBar(
-        content: Text('Scanner support will be available in Version 2'),
-      ),
+  Future<void> _showBarcodeScanner(BuildContext context) async {
+    final l10n = AppLocalizations.of(context)!;
+    final input = await showCameraBarcodeScanner(
+      context,
+      title: l10n.scanBarcode,
     );
+
+    if (input == null || input.trim().isEmpty) {
+      return;
+    }
+
+    await _lookupByBarcodeAndAdd(input.trim());
   }
 
   Future<void> _pickFromProducts(BuildContext context) async {
@@ -1020,19 +1299,104 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     if (selected == null || !mounted) return;
 
     setState(() {
-      _products.add(
-        _ProductItem(
-          productId: selected.id,
-          trackInventory: selected.trackInventory,
-          designId: selected.name,
-          quantity: 1,
-          price: _formatPaise(context, selected.sellingPricePaise),
-          unit: selected.defaultUnit,
-          gstPercent: _gstRegistered ? selected.gstPercent : 0,
-          source: 'product',
-        ),
+      _addOrIncrementCatalogProduct(
+        productId: selected.id,
+        trackInventory: selected.trackInventory,
+        name: selected.name,
+        pricePaise: selected.sellingPricePaise,
+        unit: selected.defaultUnit,
+        gstPercent: _gstRegistered ? selected.gstPercent : 0,
       );
     });
+  }
+
+  Future<void> _lookupByBarcodeAndAdd(String query) async {
+    try {
+      final matched =
+          await _productRepository.lookupProductBySearchPriority(query);
+      if (!mounted) return;
+
+      if (matched == null) {
+        _showProductNotFoundDialog();
+        return;
+      }
+
+      setState(() {
+        _addOrIncrementCatalogProduct(
+          productId: matched.id,
+          trackInventory: matched.trackInventory,
+          name: matched.name,
+          pricePaise: matched.sellingPricePaise,
+          unit: matched.defaultUnit,
+          gstPercent: _gstRegistered ? matched.gstPercent : 0,
+        );
+      });
+
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Added to cart.')),
+      );
+    } catch (_) {
+      if (!mounted) return;
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Please try again.')),
+      );
+    }
+  }
+
+  void _addOrIncrementCatalogProduct({
+    required int productId,
+    required bool trackInventory,
+    required String name,
+    required int pricePaise,
+    required String unit,
+    required int gstPercent,
+  }) {
+    final existingIndex = _products.indexWhere(
+      (item) => item.productId == productId && item.source == 'product',
+    );
+
+    if (existingIndex >= 0) {
+      final existing = _products[existingIndex];
+      _products[existingIndex] =
+          existing.copyWith(quantity: existing.quantity + 1);
+      return;
+    }
+
+    _products.add(
+      _ProductItem(
+        productId: productId,
+        trackInventory: trackInventory,
+        designId: name,
+        quantity: 1,
+        price: _formatPaise(context, pricePaise),
+        unit: unit,
+        gstPercent: gstPercent,
+        source: 'product',
+      ),
+    );
+  }
+
+  void _showProductNotFoundDialog() {
+    final l10n = AppLocalizations.of(context)!;
+    showDialog<void>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('No product found.'),
+        actions: [
+          TextButton(
+            onPressed: () {
+              Navigator.pop(context);
+              Navigator.pushNamed(context, '/products');
+            },
+            child: const Text('Create Product'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context),
+            child: Text(l10n.cancel),
+          ),
+        ],
+      ),
+    );
   }
 
   Future<void> _pickFromCamera(BuildContext context) async {
@@ -1431,6 +1795,65 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     });
   }
 
+  Future<void> _showLineItemDiscountDialog(int index) async {
+    final product = _products[index];
+    final lineSubtotal =
+        _parseCurrencyToPaise(product.price) * product.quantity;
+
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (context) => LineItemDiscountDialog(
+        item: WalkInLineItem(
+          description: product.designId,
+          quantity: product.quantity,
+          unitPricePaise: _parseCurrencyToPaise(product.price),
+          gstPercent: product.gstPercent,
+          discountPaise: product.discountValue ?? 0,
+          discountType: product.discountType,
+          discountValue: product.discountValue,
+          source: product.source,
+        ),
+        lineSubtotalPaise: lineSubtotal,
+      ),
+    );
+
+    if (result != null && mounted) {
+      final discountType = result['discountType'] as String?;
+      final discountValue = result['discountValue'] as int?;
+
+      setState(() {
+        _products[index] = product.copyWith(
+          discountType: discountType,
+          discountValue: discountValue,
+          discount: discountType != null && discountValue != null
+              ? DiscountService.getDiscountDisplayText(
+                  discountType: discountType,
+                  discountValue: discountValue,
+                )
+              : null,
+        );
+      });
+    }
+  }
+
+  Future<void> _showBillDiscountDialog() async {
+    final result = await showDialog<Map<String, dynamic>>(
+      context: context,
+      builder: (context) => BillDiscountDialog(
+        subtotalPaise: _subtotalPaise,
+        currentDiscountType: _billDiscountType,
+        currentDiscountValue: _billDiscountValue,
+      ),
+    );
+
+    if (result != null && mounted) {
+      setState(() {
+        _billDiscountType = result['discountType'] as String?;
+        _billDiscountValue = result['discountValue'] as int?;
+      });
+    }
+  }
+
   Future<void> _saveOrder() async {
     final l10n = AppLocalizations.of(context)!;
     final billProducts = _products
@@ -1443,9 +1866,23 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       return;
     }
 
-    if (_selectedPayment == null) {
+    if (_paymentStatus != 'Pending' && _selectedPayment == null) {
       ScaffoldMessenger.of(context).showSnackBar(
         SnackBar(content: Text(l10n.pleaseSelectPaymentMethod)),
+      );
+      return;
+    }
+
+    final amountReceivedPaise =
+        _parseCurrencyToPaise(_amountReceivedController.text);
+    if (_paymentStatus == 'Partial' &&
+        (amountReceivedPaise <= 0 ||
+            amountReceivedPaise >= _totalAmountPaise)) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          content: Text(
+              'Partial amount must be greater than zero and less than the total.'),
+        ),
       );
       return;
     }
@@ -1557,7 +1994,9 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
                 description: product.designId,
                 quantity: product.quantity,
                 unitPricePaise: _parseCurrencyToPaise(product.price),
-                discountPaise: _parseCurrencyToPaise(product.discount),
+                discountPaise: product.discountValue ?? 0,
+                discountType: product.discountType,
+                discountValue: product.discountValue,
                 gstPercent: _gstRegistered ? product.gstPercent : 0,
                 source: product.source,
               ),
@@ -1575,44 +2014,35 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
         scheduledAt: scheduledAt,
         deliverySlot: _deliverySlotValueForPersistence(),
         payments: _buildPayments(_totalAmountPaise),
+        billDiscountType: _billDiscountType,
+        billDiscountValue: _billDiscountValue,
       ),
     );
   }
 
   List<PaymentSplit> _buildPayments(int grandTotalPaise) {
-    final l10n = AppLocalizations.of(context)!;
-    if (_selectedPayment == null) {
+    if (_paymentStatus == 'Pending' || _selectedPayment == null) {
       return const [];
     }
 
-    final paymentMethod = _paymentMethodFromSelection(l10n);
-    final isMixed = _selectedPayment == l10n.mixed;
+    final amountPaise = _paymentStatus == 'Paid'
+        ? grandTotalPaise
+        : _parseCurrencyToPaise(_amountReceivedController.text)
+            .clamp(0, grandTotalPaise);
+    final methodCode = _selectedPayment!.toLowerCase();
+    final method = switch (methodCode) {
+      'upi' => PaymentMethod.upi,
+      'card' => PaymentMethod.card,
+      _ => PaymentMethod.cash,
+    };
 
-    if (paymentMethod != null && !isMixed) {
-      return [
-        PaymentSplit(method: paymentMethod, amountPaise: grandTotalPaise)
-      ];
-    }
-
-    if (isMixed) {
-      final first = grandTotalPaise ~/ 2;
-      return [
-        PaymentSplit(method: PaymentMethod.cash, amountPaise: first),
-        PaymentSplit(
-          method: PaymentMethod.upi,
-          amountPaise: grandTotalPaise - first,
-        ),
-      ];
-    }
-
-    return const [];
-  }
-
-  PaymentMethod? _paymentMethodFromSelection(AppLocalizations l10n) {
-    if (_selectedPayment == l10n.cash) return PaymentMethod.cash;
-    if (_selectedPayment == l10n.upi) return PaymentMethod.upi;
-    if (_selectedPayment == l10n.card) return PaymentMethod.card;
-    return null;
+    return [
+      PaymentSplit(
+        method: method,
+        methodCode: methodCode,
+        amountPaise: amountPaise,
+      ),
+    ];
   }
 
   int _parseCurrencyToPaise(String? value) {
@@ -1629,15 +2059,14 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
     return LocaleFormatter.formatCurrency(context, paise);
   }
 
-  String _paymentToLabel(PaymentMethod method) {
-    switch (method) {
-      case PaymentMethod.cash:
-        return 'Cash';
-      case PaymentMethod.upi:
-        return 'UPI';
-      case PaymentMethod.card:
-        return 'Card';
-    }
+  String _paymentToLabel(PaymentSplit payment) {
+    return switch (payment.persistenceMethod) {
+      'upi' => 'UPI',
+      'card' => 'Card',
+      'bank' => 'Bank',
+      'other' => 'Other',
+      _ => 'Cash',
+    };
   }
 
   void _printBill(BuildContext context) {
@@ -1682,10 +2111,19 @@ class _DeliveryScreenState extends State<DeliveryScreen> {
       '',
       'Items:',
       ..._products.map(
-        (item) => '- ${item.designId} x${item.quantity} (${item.price})',
+        (item) {
+          final itemLine =
+              '- ${item.designId} x${item.quantity} (${item.price})';
+          if (item.discount != null && item.discount!.isNotEmpty) {
+            return '$itemLine (Discount: ${item.discount})';
+          }
+          return itemLine;
+        },
       ),
       '',
       'Subtotal: ${_formatPaise(context, _subtotalPaise)}',
+      if (_billDiscountType != null && _billDiscountValue != null)
+        'Bill Discount: ${DiscountService.getDiscountDisplayText(discountType: _billDiscountType!, discountValue: _billDiscountValue!)}',
       if (_gstRegistered) 'GST: ${_formatPaise(context, _gstAmountPaise)}',
       'Grand Total: ${_formatPaise(context, _totalAmountPaise)}',
     ];
@@ -1840,6 +2278,8 @@ class _ProductItem {
   final String price;
   final String unit;
   final String? discount;
+  final String? discountType;
+  final int? discountValue;
   final int gstPercent;
   final String source;
   final String? attachmentPath;
@@ -1853,13 +2293,20 @@ class _ProductItem {
     required this.price,
     this.unit = 'Piece',
     this.discount,
+    this.discountType,
+    this.discountValue,
     this.gstPercent = 12,
     this.source = 'manual',
     this.attachmentPath,
     this.note,
   });
 
-  _ProductItem copyWith({int? quantity}) {
+  _ProductItem copyWith({
+    int? quantity,
+    String? discount,
+    String? discountType,
+    int? discountValue,
+  }) {
     return _ProductItem(
       productId: productId,
       trackInventory: trackInventory,
@@ -1867,7 +2314,9 @@ class _ProductItem {
       quantity: quantity ?? this.quantity,
       price: price,
       unit: unit,
-      discount: discount,
+      discount: discount ?? this.discount,
+      discountType: discountType ?? this.discountType,
+      discountValue: discountValue ?? this.discountValue,
       gstPercent: gstPercent,
       source: source,
       attachmentPath: attachmentPath,

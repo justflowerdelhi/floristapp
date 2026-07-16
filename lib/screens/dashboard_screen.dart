@@ -110,10 +110,17 @@ class _DashboardScreenState extends State<DashboardScreen> {
           ),
           _SummaryCardData(
             icon: Icons.event_note_rounded,
-            value: '${summary.todayTaskCount}',
-            label: l10n.todayTasks,
+            value: '${summary.todayFollowUps}',
+            label: l10n.todayReminders,
             color: _creativeColor,
-            onTap: () => Navigator.pushNamed(context, '/scheduler'),
+            onTap: () => Navigator.pushNamed(context, '/reminders'),
+          ),
+          _SummaryCardData(
+            icon: Icons.business_rounded,
+            value: '${summary.activeAssociates}',
+            label: 'Associates',
+            color: _infoColor,
+            onTap: () => Navigator.pushNamed(context, '/associates'),
           ),
         ];
 
@@ -121,39 +128,50 @@ class _DashboardScreenState extends State<DashboardScreen> {
           crossAxisAlignment: CrossAxisAlignment.start,
           children: [
             Row(
-              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                Text(
-                  l10n.todaySales,
-                  style: Theme.of(context).textTheme.titleLarge?.copyWith(
-                        fontWeight: FontWeight.bold,
-                      ),
+                Expanded(
+                  child: Text(
+                    l10n.todaySales,
+                    style: Theme.of(context).textTheme.titleLarge?.copyWith(
+                          fontWeight: FontWeight.bold,
+                        ),
+                  ),
                 ),
-                GestureDetector(
-                  onTap: () => Navigator.pushNamed(context, '/inventory'),
-                  child: IconTheme(
-                    data: const IconThemeData(color: _urgentColor),
-                    child: Row(
-                      children: [
-                        const Icon(
-                          Icons.inventory_2_rounded,
-                          size: 20,
-                        ),
-                        const SizedBox(width: 4),
-                        Text(
-                          '${l10n.lowStockCount}: ${summary.lowStockItems} • ${l10n.outOfStock}: ${summary.outOfStockItems}',
-                          style: const TextStyle(
-                            color: _urgentColor,
-                            fontWeight: FontWeight.bold,
-                            fontSize: 14,
+                const SizedBox(width: 8),
+                Flexible(
+                  child: GestureDetector(
+                    onTap: () => Navigator.pushNamed(context, '/inventory'),
+                    child: IconTheme(
+                      data: const IconThemeData(color: _urgentColor),
+                      child: Row(
+                        mainAxisSize: MainAxisSize.min,
+                        children: [
+                          const Icon(
+                            Icons.inventory_2_rounded,
+                            size: 20,
                           ),
-                        ),
-                        const SizedBox(width: 4),
-                        const Icon(
-                          Icons.chevron_right,
-                          size: 18,
-                        ),
-                      ],
+                          const SizedBox(width: 4),
+                          Flexible(
+                            child: Text(
+                              '${l10n.lowStockCount}: ${summary.lowStockItems} • ${l10n.outOfStock}: ${summary.outOfStockItems}',
+                              maxLines: 2,
+                              overflow: TextOverflow.ellipsis,
+                              textAlign: TextAlign.right,
+                              style: const TextStyle(
+                                color: _urgentColor,
+                                fontWeight: FontWeight.bold,
+                                fontSize: 14,
+                              ),
+                            ),
+                          ),
+                          const SizedBox(width: 2),
+                          const Icon(
+                            Icons.chevron_right,
+                            size: 18,
+                          ),
+                        ],
+                      ),
                     ),
                   ),
                 ),
@@ -240,7 +258,8 @@ class _DashboardScreenState extends State<DashboardScreen> {
           _WorkspaceCardData(
             icon: Icons.notifications_rounded,
             title: l10n.reminders,
-            subtitle: '4 ${l10n.todayReminders}',
+            subtitle:
+                '${summary.todayFollowUps} ${l10n.todayReminders} • ${summary.todayBirthdays} Birthday • ${summary.todayFestivalCount} Festival • ${summary.todayPendingPayments} Payment',
             color: _urgentColor,
             onTap: () => Navigator.pushNamed(context, '/reminders'),
           ),
@@ -257,6 +276,13 @@ class _DashboardScreenState extends State<DashboardScreen> {
             subtitle: '3 ${l10n.scheduler}',
             color: _successColor,
             onTap: () => Navigator.pushNamed(context, '/scheduler'),
+          ),
+          _WorkspaceCardData(
+            icon: Icons.shopping_cart_rounded,
+            title: l10n.todayPurchaseList,
+            subtitle: '${l10n.pending}: 0',
+            color: _creativeColor,
+            onTap: () => Navigator.pushNamed(context, '/purchase-list'),
           ),
         ];
 

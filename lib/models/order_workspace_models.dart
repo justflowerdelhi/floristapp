@@ -53,6 +53,11 @@ class OrderDetailHeader {
   final int grandTotalPaise;
   final String address;
   final DateTime? scheduledAt;
+  final String occasion;
+  final String deliverySlot;
+  final String cardMessage;
+  final int isPaid;
+  final int paidAmountPaise;
 
   const OrderDetailHeader({
     required this.id,
@@ -67,7 +72,21 @@ class OrderDetailHeader {
     required this.grandTotalPaise,
     required this.address,
     required this.scheduledAt,
+    required this.occasion,
+    required this.deliverySlot,
+    required this.cardMessage,
+    required this.isPaid,
+    required this.paidAmountPaise,
   });
+
+  int get outstandingAmountPaise =>
+      (grandTotalPaise - paidAmountPaise).clamp(0, grandTotalPaise);
+
+  String get paymentStatus => isPaid == 1
+      ? 'Paid'
+      : paidAmountPaise > 0
+          ? 'Partial'
+          : 'Pending';
 }
 
 class OrderDetailBundle {

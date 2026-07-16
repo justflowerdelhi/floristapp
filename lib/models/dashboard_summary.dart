@@ -11,6 +11,11 @@ class DashboardSummary {
   final int lowStockItems;
   final int outOfStockItems;
   final int todayBirthdays;
+  final int todayFollowUps;
+  final int todayFestivalCount;
+  final int todayPendingPayments;
+  final int todayPurchaseListCount;
+  final int activeAssociates;
   final List<LowStockItem> lowStockList;
 
   const DashboardSummary({
@@ -26,6 +31,11 @@ class DashboardSummary {
     required this.lowStockItems,
     required this.outOfStockItems,
     required this.todayBirthdays,
+    required this.todayFollowUps,
+    required this.todayFestivalCount,
+    required this.todayPendingPayments,
+    required this.todayPurchaseListCount,
+    required this.activeAssociates,
     required this.lowStockList,
   });
 
@@ -43,6 +53,11 @@ class DashboardSummary {
       lowStockItems: 0,
       outOfStockItems: 0,
       todayBirthdays: 0,
+      todayFollowUps: 0,
+      todayFestivalCount: 0,
+      todayPendingPayments: 0,
+      todayPurchaseListCount: 0,
+      activeAssociates: 0,
       lowStockList: [],
     );
   }

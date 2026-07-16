@@ -1,7 +1,8 @@
 import '../data/repositories/job_repository.dart';
 import '../data/repositories/order_repository.dart';
+import '../models/order_status.dart';
 import '../models/order_workspace_models.dart';
-import '../models/walk_in_enums.dart';
+import '../models/walk_in_enums.dart' hide OrderStatus;
 import '../models/walk_in_session.dart';
 
 class OrderManager {
@@ -10,13 +11,8 @@ class OrderManager {
   final OrderRepository _orderRepository;
   final JobRepository _jobRepository;
 
-  static const Map<String, List<String>> _allowedTransitions = {
-    'draft': ['confirmed', 'cancelled'],
-    'confirmed': ['preparing', 'cancelled'],
-    'preparing': ['ready', 'cancelled'],
-    'ready': ['out_for_delivery', 'cancelled'],
-    'out_for_delivery': ['delivered', 'cancelled'],
-  };
+  static const Map<String, List<String>> _allowedTransitions =
+      OrderStatus.allowedTransitions;
 
   Future<WalkInSession?> loadLatestDraftForType(FulfilmentType type) {
     return _orderRepository.getLatestDraft(type);

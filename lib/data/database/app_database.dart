@@ -19,13 +19,18 @@ class AppDatabase {
 
     return openDatabase(
       path,
-      version: 12,
+      version: 22,
       onCreate: (db, version) async {
         await db.execute('''
           CREATE TABLE customers (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             phone TEXT NOT NULL UNIQUE,
             name TEXT NOT NULL,
+            birthday_md TEXT,
+            anniversary_md TEXT,
+            company TEXT,
+            department TEXT,
+            notes TEXT,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             deleted_at TEXT
@@ -37,7 +42,7 @@ class AppDatabase {
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             code TEXT,
             name TEXT NOT NULL,
-            category TEXT NOT NULL DEFAULT 'Other',
+            category TEXT NOT NULL DEFAULT 'Others',
             selling_price_paise INTEGER NOT NULL,
             purchase_price_paise INTEGER,
             gst_percent INTEGER NOT NULL DEFAULT 12,
@@ -52,6 +57,19 @@ class AppDatabase {
             notes TEXT,
             is_favorite INTEGER NOT NULL DEFAULT 0,
             active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            deleted_at TEXT
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE product_categories (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            normalized_name TEXT NOT NULL,
+            default_unit TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1,
             created_at TEXT NOT NULL,
             updated_at TEXT NOT NULL,
             deleted_at TEXT
@@ -153,6 +171,8 @@ class AppDatabase {
             subtotal_paise INTEGER NOT NULL DEFAULT 0,
             gst_total_paise INTEGER NOT NULL DEFAULT 0,
             discount_total_paise INTEGER NOT NULL DEFAULT 0,
+            bill_discount_type TEXT,
+            bill_discount_value INTEGER,
             round_off_paise INTEGER NOT NULL DEFAULT 0,
             grand_total_paise INTEGER NOT NULL DEFAULT 0,
             created_at TEXT NOT NULL,
@@ -171,6 +191,20 @@ class AppDatabase {
             created_at TEXT NOT NULL,
             created_by TEXT NOT NULL DEFAULT 'system',
             FOREIGN KEY(order_id) REFERENCES orders(id)
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE order_workflow_assignments (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            order_id INTEGER NOT NULL,
+            assignment_type TEXT NOT NULL,
+            associate_id INTEGER NOT NULL,
+            notes TEXT,
+            assigned_at TEXT NOT NULL,
+            FOREIGN KEY(order_id) REFERENCES orders(id),
+            FOREIGN KEY(associate_id) REFERENCES associates(id),
+            UNIQUE(order_id, assignment_type)
           )
         ''');
 
@@ -199,6 +233,8 @@ class AppDatabase {
             unit_price_paise INTEGER NOT NULL,
             gst_percent INTEGER NOT NULL,
             discount_paise INTEGER NOT NULL DEFAULT 0,
+            discount_type TEXT,
+            discount_value INTEGER,
             line_subtotal_paise INTEGER NOT NULL,
             line_gst_paise INTEGER NOT NULL,
             line_total_paise INTEGER NOT NULL,
@@ -281,6 +317,17 @@ class AppDatabase {
         ''');
 
         await db.execute('''
+          CREATE TABLE barcode_print_jobs (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            product_id INTEGER NOT NULL,
+            payload_json TEXT NOT NULL,
+            status TEXT NOT NULL,
+            created_at TEXT NOT NULL,
+            FOREIGN KEY(product_id) REFERENCES products(id)
+          )
+        ''');
+
+        await db.execute('''
           CREATE TABLE barcode_lookup_audit (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             barcode TEXT NOT NULL,
@@ -294,6 +341,120 @@ class AppDatabase {
             key TEXT PRIMARY KEY,
             value TEXT NOT NULL,
             updated_at TEXT NOT NULL
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE occasion_contacts (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            customer_id INTEGER NOT NULL,
+            recipient_name TEXT NOT NULL,
+            normalized_recipient_name TEXT NOT NULL,
+            relationship TEXT NOT NULL,
+            occasion TEXT NOT NULL,
+            normalized_occasion TEXT NOT NULL,
+            occasion_date TEXT NOT NULL,
+            phone TEXT,
+            company TEXT,
+            notes TEXT,
+            reminder_enabled INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            deleted_at TEXT,
+            FOREIGN KEY(customer_id) REFERENCES customers(id)
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE relationship_master (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            normalized_name TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            deleted_at TEXT
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE occasion_master (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            normalized_name TEXT NOT NULL,
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            deleted_at TEXT
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE festival_master (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            name TEXT NOT NULL,
+            normalized_name TEXT NOT NULL,
+            month INTEGER NOT NULL,
+            day INTEGER NOT NULL,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            deleted_at TEXT
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE occasion_followup_actions (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            source_type TEXT NOT NULL,
+            source_id INTEGER NOT NULL,
+            occurrence_date TEXT NOT NULL,
+            status TEXT NOT NULL,
+            snoozed_to TEXT,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE morning_purchase_list_items (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            list_date TEXT NOT NULL,
+            product_id INTEGER NOT NULL,
+            quantity INTEGER NOT NULL,
+            unit TEXT NOT NULL,
+            supplier TEXT,
+            priority TEXT NOT NULL DEFAULT 'Normal',
+            remarks TEXT,
+            purchased INTEGER NOT NULL DEFAULT 0,
+            inventory_updated INTEGER NOT NULL DEFAULT 0,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            deleted_at TEXT,
+            FOREIGN KEY(product_id) REFERENCES products(id)
+          )
+        ''');
+
+        await db.execute('''
+          CREATE TABLE associates (
+            id INTEGER PRIMARY KEY AUTOINCREMENT,
+            associate_code TEXT NOT NULL UNIQUE,
+            business_name TEXT NOT NULL,
+            contact_person TEXT,
+            phone TEXT NOT NULL,
+            whatsapp TEXT,
+            email TEXT,
+            city TEXT NOT NULL,
+            state TEXT,
+            pincode TEXT NOT NULL,
+            address TEXT,
+            gst_number TEXT,
+            website TEXT,
+            notes TEXT,
+            types TEXT NOT NULL DEFAULT 'Other',
+            is_active INTEGER NOT NULL DEFAULT 1,
+            created_at TEXT NOT NULL,
+            updated_at TEXT NOT NULL,
+            deleted_at TEXT
           )
         ''');
 
@@ -311,6 +472,42 @@ class AppDatabase {
         );
         await db.execute(
           "CREATE UNIQUE INDEX idx_products_floraprise_barcode_unique_active ON products(floraprise_barcode) WHERE floraprise_barcode IS NOT NULL AND TRIM(floraprise_barcode) <> '' AND deleted_at IS NULL",
+        );
+        await db.execute(
+          "CREATE UNIQUE INDEX idx_product_categories_name_unique_active ON product_categories(normalized_name) WHERE deleted_at IS NULL",
+        );
+        await db.execute(
+          "CREATE UNIQUE INDEX idx_occasion_contacts_unique_active ON occasion_contacts(customer_id, normalized_recipient_name, normalized_occasion) WHERE deleted_at IS NULL",
+        );
+        await db.execute(
+          "CREATE UNIQUE INDEX idx_relationship_master_unique_active ON relationship_master(normalized_name) WHERE deleted_at IS NULL",
+        );
+        await db.execute(
+          "CREATE UNIQUE INDEX idx_occasion_master_unique_active ON occasion_master(normalized_name) WHERE deleted_at IS NULL",
+        );
+        await db.execute(
+          "CREATE UNIQUE INDEX idx_festival_master_unique_active ON festival_master(normalized_name) WHERE deleted_at IS NULL",
+        );
+        await db.execute(
+          "CREATE UNIQUE INDEX idx_followup_actions_unique ON occasion_followup_actions(source_type, source_id, occurrence_date)",
+        );
+        await db.execute(
+          "CREATE UNIQUE INDEX idx_morning_purchase_list_unique_active ON morning_purchase_list_items(list_date, product_id) WHERE deleted_at IS NULL",
+        );
+        await db.execute(
+          'CREATE INDEX idx_morning_purchase_list_date_status ON morning_purchase_list_items(list_date, purchased)',
+        );
+        await db.execute(
+          "CREATE UNIQUE INDEX idx_associates_business_name_phone_unique_active ON associates(business_name, phone) WHERE deleted_at IS NULL",
+        );
+        await db.execute(
+          'CREATE INDEX idx_associates_code ON associates(associate_code)',
+        );
+        await db.execute(
+          'CREATE INDEX idx_associates_active ON associates(is_active, deleted_at)',
+        );
+        await db.execute(
+          'CREATE INDEX idx_associates_search ON associates(business_name, contact_person, phone, city)',
         );
         await db.execute(
             'CREATE INDEX idx_orders_created_at ON orders(created_at)');
@@ -360,6 +557,9 @@ class AppDatabase {
         await db.execute(
           'CREATE UNIQUE INDEX idx_scheduler_tasks_producer_ref ON scheduler_tasks(producer, source_ref) WHERE source_ref IS NOT NULL',
         );
+
+        await _seedDefaultCategories(db);
+        await _seedOccasionMasters(db);
       },
       onUpgrade: (db, oldVersion, newVersion) async {
         if (oldVersion < 2) {
@@ -716,7 +916,391 @@ class AppDatabase {
             'ALTER TABLE inventory_transactions ADD COLUMN supplier TEXT',
           );
         }
+
+        if (oldVersion < 13) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS barcode_print_jobs (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              product_id INTEGER NOT NULL,
+              payload_json TEXT NOT NULL,
+              status TEXT NOT NULL,
+              created_at TEXT NOT NULL,
+              FOREIGN KEY(product_id) REFERENCES products(id)
+            )
+          ''');
+        }
+
+        if (oldVersion < 14) {
+          await db.execute('ALTER TABLE customers ADD COLUMN birthday_md TEXT');
+          await db
+              .execute('ALTER TABLE customers ADD COLUMN anniversary_md TEXT');
+          await db.execute('ALTER TABLE customers ADD COLUMN company TEXT');
+          await db.execute('ALTER TABLE customers ADD COLUMN department TEXT');
+          await db.execute('ALTER TABLE customers ADD COLUMN notes TEXT');
+        }
+
+        if (oldVersion < 15) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS product_categories (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL,
+              normalized_name TEXT NOT NULL,
+              default_unit TEXT NOT NULL,
+              is_active INTEGER NOT NULL DEFAULT 1,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              deleted_at TEXT
+            )
+          ''');
+
+          await db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_product_categories_name_unique_active ON product_categories(normalized_name) WHERE deleted_at IS NULL",
+          );
+
+          await _seedDefaultCategories(db);
+          await _migrateLegacyProductCategories(db);
+        }
+
+        if (oldVersion < 16) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS occasion_contacts (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              customer_id INTEGER NOT NULL,
+              recipient_name TEXT NOT NULL,
+              normalized_recipient_name TEXT NOT NULL,
+              relationship TEXT NOT NULL,
+              occasion TEXT NOT NULL,
+              normalized_occasion TEXT NOT NULL,
+              occasion_date TEXT NOT NULL,
+              phone TEXT,
+              company TEXT,
+              notes TEXT,
+              reminder_enabled INTEGER NOT NULL DEFAULT 1,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              deleted_at TEXT,
+              FOREIGN KEY(customer_id) REFERENCES customers(id)
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS relationship_master (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL,
+              normalized_name TEXT NOT NULL,
+              is_active INTEGER NOT NULL DEFAULT 1,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              deleted_at TEXT
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS occasion_master (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL,
+              normalized_name TEXT NOT NULL,
+              is_active INTEGER NOT NULL DEFAULT 1,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              deleted_at TEXT
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS festival_master (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              name TEXT NOT NULL,
+              normalized_name TEXT NOT NULL,
+              month INTEGER NOT NULL,
+              day INTEGER NOT NULL,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              deleted_at TEXT
+            )
+          ''');
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS occasion_followup_actions (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              source_type TEXT NOT NULL,
+              source_id INTEGER NOT NULL,
+              occurrence_date TEXT NOT NULL,
+              status TEXT NOT NULL,
+              snoozed_to TEXT,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL
+            )
+          ''');
+
+          await db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_occasion_contacts_unique_active ON occasion_contacts(customer_id, normalized_recipient_name, normalized_occasion) WHERE deleted_at IS NULL",
+          );
+          await db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_relationship_master_unique_active ON relationship_master(normalized_name) WHERE deleted_at IS NULL",
+          );
+          await db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_occasion_master_unique_active ON occasion_master(normalized_name) WHERE deleted_at IS NULL",
+          );
+          await db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_festival_master_unique_active ON festival_master(normalized_name) WHERE deleted_at IS NULL",
+          );
+          await db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_followup_actions_unique ON occasion_followup_actions(source_type, source_id, occurrence_date)",
+          );
+
+          await _seedOccasionMasters(db);
+        }
+
+        if (oldVersion < 17) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS morning_purchase_list_items (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              list_date TEXT NOT NULL,
+              product_id INTEGER NOT NULL,
+              quantity INTEGER NOT NULL,
+              unit TEXT NOT NULL,
+              supplier TEXT,
+              priority TEXT NOT NULL DEFAULT 'Normal',
+              remarks TEXT,
+              purchased INTEGER NOT NULL DEFAULT 0,
+              inventory_updated INTEGER NOT NULL DEFAULT 0,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              deleted_at TEXT,
+              FOREIGN KEY(product_id) REFERENCES products(id)
+            )
+          ''');
+
+          await db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_morning_purchase_list_unique_active ON morning_purchase_list_items(list_date, product_id) WHERE deleted_at IS NULL",
+          );
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_morning_purchase_list_date_status ON morning_purchase_list_items(list_date, purchased)',
+          );
+        }
+
+        if (oldVersion < 18) {
+          await db.execute('ALTER TABLE order_lines ADD COLUMN discount_type TEXT');
+          await db.execute('ALTER TABLE order_lines ADD COLUMN discount_value INTEGER');
+          await db.execute('ALTER TABLE orders ADD COLUMN bill_discount_type TEXT');
+          await db.execute('ALTER TABLE orders ADD COLUMN bill_discount_value INTEGER');
+        }
+
+        if (oldVersion < 19) {
+          // Add recipient_phone column to occasion_contacts table
+          // The existing 'phone' column will now represent customer phone (from customers table)
+          // recipient_phone is optional and for reference only
+          await db.execute('ALTER TABLE occasion_contacts ADD COLUMN recipient_phone TEXT');
+        }
+
+        if (oldVersion < 20) {
+          // Add source column to occasion_contacts table
+          // Tracks where the reminder came from: Customer Profile, Manual, Excel Import, Order History
+          await db.execute('ALTER TABLE occasion_contacts ADD COLUMN source TEXT NOT NULL DEFAULT "Manual"');
+        }
+
+        if (oldVersion < 21) {
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS associates (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              associate_code TEXT NOT NULL UNIQUE,
+              business_name TEXT NOT NULL,
+              contact_person TEXT,
+              phone TEXT NOT NULL,
+              whatsapp TEXT,
+              email TEXT,
+              city TEXT NOT NULL,
+              state TEXT,
+              pincode TEXT NOT NULL,
+              address TEXT,
+              gst_number TEXT,
+              website TEXT,
+              notes TEXT,
+              types TEXT NOT NULL DEFAULT 'Other',
+              is_active INTEGER NOT NULL DEFAULT 1,
+              created_at TEXT NOT NULL,
+              updated_at TEXT NOT NULL,
+              deleted_at TEXT
+            )
+          ''');
+
+          await db.execute(
+            "CREATE UNIQUE INDEX IF NOT EXISTS idx_associates_business_name_phone_unique_active ON associates(business_name, phone) WHERE deleted_at IS NULL",
+          );
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_associates_code ON associates(associate_code)',
+          );
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_associates_active ON associates(is_active, deleted_at)',
+          );
+          await db.execute(
+            'CREATE INDEX IF NOT EXISTS idx_associates_search ON associates(business_name, contact_person, phone, city)',
+          );
+        }
+
+        if (oldVersion < 22) {
+          // Order Workflow module extension: store designer, delivery and
+          // relay assignments separately from the core orders table.
+          await db.execute('''
+            CREATE TABLE IF NOT EXISTS order_workflow_assignments (
+              id INTEGER PRIMARY KEY AUTOINCREMENT,
+              order_id INTEGER NOT NULL,
+              assignment_type TEXT NOT NULL,
+              associate_id INTEGER NOT NULL,
+              notes TEXT,
+              assigned_at TEXT NOT NULL,
+              FOREIGN KEY(order_id) REFERENCES orders(id),
+              FOREIGN KEY(associate_id) REFERENCES associates(id),
+              UNIQUE(order_id, assignment_type)
+            )
+          ''');
+        }
       },
     );
+  }
+
+  Future<void> _seedDefaultCategories(Database db) async {
+    final now = DateTime.now().toIso8601String();
+    const defaults = <Map<String, String>>[
+      {'name': 'Flowers', 'default_unit': 'Stem'},
+      {'name': 'Fillers', 'default_unit': 'Bunch'},
+      {'name': 'Foliage', 'default_unit': 'Bunch'},
+      {'name': 'Packing', 'default_unit': 'Piece'},
+      {'name': 'Accessories', 'default_unit': 'Piece'},
+      {'name': 'Finished Products', 'default_unit': 'Piece'},
+      {'name': 'Others', 'default_unit': 'Piece'},
+    ];
+
+    for (final item in defaults) {
+      final name = item['name']!;
+      await db.insert(
+        'product_categories',
+        {
+          'name': name,
+          'normalized_name': name.trim().toLowerCase(),
+          'default_unit': item['default_unit']!,
+          'is_active': 1,
+          'created_at': now,
+          'updated_at': now,
+          'deleted_at': null,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+  }
+
+  Future<void> _migrateLegacyProductCategories(Database db) async {
+    final mapping = <String, String>{
+      'flower': 'Flowers',
+      'filler': 'Fillers',
+      'foliage': 'Foliage',
+      'packing': 'Packing',
+      'accessory': 'Accessories',
+      'finished product': 'Finished Products',
+      'other': 'Others',
+    };
+
+    for (final entry in mapping.entries) {
+      await db.update(
+        'products',
+        {'category': entry.value},
+        where: 'LOWER(TRIM(category)) = ? AND deleted_at IS NULL',
+        whereArgs: [entry.key],
+      );
+    }
+  }
+
+  Future<void> _seedOccasionMasters(Database db) async {
+    final now = DateTime.now().toIso8601String();
+    const relationships = <String>[
+      'Self',
+      'Wife',
+      'Husband',
+      'Son',
+      'Daughter',
+      'Mother',
+      'Father',
+      'Brother',
+      'Sister',
+      'Friend',
+      'Girlfriend',
+      'Boyfriend',
+      'Client',
+      'Employee',
+      'Boss',
+      'Family',
+      'Other',
+    ];
+
+    const occasions = <String>[
+      'Birthday',
+      'Anniversary',
+      'Wedding Anniversary',
+      'Congratulations',
+      'Get Well Soon',
+      'Love & Romance',
+      'Corporate',
+      'Festival Greeting',
+      'General Reminder',
+    ];
+
+    for (final relation in relationships) {
+      await db.insert(
+        'relationship_master',
+        {
+          'name': relation,
+          'normalized_name': relation.toLowerCase(),
+          'is_active': 1,
+          'created_at': now,
+          'updated_at': now,
+          'deleted_at': null,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+
+    for (final occasion in occasions) {
+      await db.insert(
+        'occasion_master',
+        {
+          'name': occasion,
+          'normalized_name': occasion.toLowerCase(),
+          'is_active': 1,
+          'created_at': now,
+          'updated_at': now,
+          'deleted_at': null,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
+
+    const festivalRows = <Map<String, Object>>[
+      {'name': 'New Year', 'month': 1, 'day': 1},
+      {'name': 'Valentine', 'month': 2, 'day': 14},
+      {'name': 'Women\'s Day', 'month': 3, 'day': 8},
+      {'name': 'Mother\'s Day', 'month': 5, 'day': 12},
+      {'name': 'Raksha Bandhan', 'month': 8, 'day': 19},
+      {'name': 'Janmashtami', 'month': 8, 'day': 26},
+      {'name': 'Ganesh Chaturthi', 'month': 9, 'day': 7},
+      {'name': 'Navratri', 'month': 10, 'day': 3},
+      {'name': 'Dussehra', 'month': 10, 'day': 12},
+      {'name': 'Karwa Chauth', 'month': 10, 'day': 20},
+      {'name': 'Diwali', 'month': 11, 'day': 1},
+      {'name': 'Christmas', 'month': 12, 'day': 25},
+    ];
+
+    for (final item in festivalRows) {
+      final name = item['name']! as String;
+      await db.insert(
+        'festival_master',
+        {
+          'name': name,
+          'normalized_name': name.toLowerCase(),
+          'month': item['month'] as int,
+          'day': item['day'] as int,
+          'created_at': now,
+          'updated_at': now,
+          'deleted_at': null,
+        },
+        conflictAlgorithm: ConflictAlgorithm.ignore,
+      );
+    }
   }
 }

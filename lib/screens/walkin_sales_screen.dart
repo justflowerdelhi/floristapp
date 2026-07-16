@@ -6,13 +6,44 @@ import 'pickup_later_screen.dart';
 import 'delivery_screen.dart';
 
 class WalkinSalesScreen extends StatelessWidget {
-  const WalkinSalesScreen({super.key});
+  const WalkinSalesScreen({
+    super.key,
+    this.prefillCustomerId,
+    this.prefillCustomerName,
+    this.prefillCustomerPhone,
+    this.prefillRecipientName,
+    this.prefillOccasion,
+  });
+
+  final int? prefillCustomerId;
+  final String? prefillCustomerName;
+  final String? prefillCustomerPhone;
+  final String? prefillRecipientName;
+  final String? prefillOccasion;
 
   @override
   Widget build(BuildContext context) {
     final colorScheme = Theme.of(context).colorScheme;
     final bottomInset = MediaQuery.viewPaddingOf(context).bottom;
     final l10n = AppLocalizations.of(context)!;
+
+    // Auto-navigate to Take Away if customer data is provided
+    if (prefillCustomerId != null) {
+      WidgetsBinding.instance.addPostFrameCallback((_) {
+        Navigator.pushReplacement(
+          context,
+          MaterialPageRoute(
+            builder: (context) => TakeAwayScreen(
+              prefillCustomerId: prefillCustomerId,
+              prefillCustomerName: prefillCustomerName,
+              prefillCustomerPhone: prefillCustomerPhone,
+              prefillRecipientName: prefillRecipientName,
+              prefillOccasion: prefillOccasion,
+            ),
+          ),
+        );
+      });
+    }
 
     return Scaffold(
       appBar: AppBar(
@@ -42,7 +73,13 @@ class WalkinSalesScreen extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => const TakeAwayScreen(),
+                      builder: (context) => TakeAwayScreen(
+                        prefillCustomerId: prefillCustomerId,
+                        prefillCustomerName: prefillCustomerName,
+                        prefillCustomerPhone: prefillCustomerPhone,
+                        prefillRecipientName: prefillRecipientName,
+                        prefillOccasion: prefillOccasion,
+                      ),
                     ),
                   );
                 },
@@ -58,7 +95,13 @@ class WalkinSalesScreen extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => const PickupLaterScreen(),
+                      builder: (context) => PickupLaterScreen(
+                        prefillCustomerId: prefillCustomerId,
+                        prefillCustomerName: prefillCustomerName,
+                        prefillCustomerPhone: prefillCustomerPhone,
+                        prefillRecipientName: prefillRecipientName,
+                        prefillOccasion: prefillOccasion,
+                      ),
                     ),
                   );
                 },
@@ -74,7 +117,13 @@ class WalkinSalesScreen extends StatelessWidget {
                   Navigator.push(
                     context,
                     MaterialPageRoute(
-                      builder: (context) => const DeliveryScreen(),
+                      builder: (context) => DeliveryScreen(
+                        prefillCustomerId: prefillCustomerId,
+                        prefillCustomerName: prefillCustomerName,
+                        prefillCustomerPhone: prefillCustomerPhone,
+                        prefillRecipientName: prefillRecipientName,
+                        prefillOccasion: prefillOccasion,
+                      ),
                     ),
                   );
                 },

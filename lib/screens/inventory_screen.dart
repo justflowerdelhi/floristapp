@@ -2,10 +2,12 @@ import 'package:flutter/material.dart';
 import 'package:provider/provider.dart';
 
 import '../data/repositories/inventory_repository.dart';
+import '../data/repositories/product_repository.dart';
 import '../l10n/app_localizations.dart';
 import '../providers/dashboard_provider.dart';
 import '../providers/inventory_provider.dart';
 import '../utils/locale_formatter.dart';
+import '../widgets/camera_barcode_scanner_page.dart';
 import '../widgets/common_widgets.dart';
 
 class InventoryScreen extends StatefulWidget {
@@ -17,6 +19,7 @@ class InventoryScreen extends StatefulWidget {
 
 class _InventoryScreenState extends State<InventoryScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final ProductRepository _productRepository = ProductRepository();
   static const List<_InventoryFilterOption> _filters = [
     _InventoryFilterOption('all', 'All'),
     _InventoryFilterOption('flower', 'Flowers'),
@@ -106,26 +109,40 @@ class _InventoryScreenState extends State<InventoryScreen> {
             // Search Bar
             Padding(
               padding: const EdgeInsets.all(16),
-              child: TextField(
-                controller: _searchController,
-                decoration: InputDecoration(
-                  hintText: 'Search by product, SKU, or barcode',
-                  prefixIcon: const Icon(Icons.search),
-                  suffixIcon: _searchController.text.isNotEmpty
-                      ? IconButton(
-                          icon: const Icon(Icons.clear),
-                          onPressed: () {
-                            _searchController.clear();
-                            context.read<InventoryProvider>().setQuery('');
-                          },
-                        )
-                      : null,
-                  border: OutlineInputBorder(
-                    borderRadius: BorderRadius.circular(12),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: TextField(
+                      controller: _searchController,
+                      decoration: InputDecoration(
+                        hintText: 'Search by product, SKU, or barcode',
+                        prefixIcon: const Icon(Icons.search),
+                        suffixIcon: _searchController.text.isNotEmpty
+                            ? IconButton(
+                                icon: const Icon(Icons.clear),
+                                onPressed: () {
+                                  _searchController.clear();
+                                  context
+                                      .read<InventoryProvider>()
+                                      .setQuery('');
+                                },
+                              )
+                            : null,
+                        border: OutlineInputBorder(
+                          borderRadius: BorderRadius.circular(12),
+                        ),
+                      ),
+                      onChanged: (value) =>
+                          context.read<InventoryProvider>().setQuery(value),
+                    ),
                   ),
-                ),
-                onChanged: (value) =>
-                    context.read<InventoryProvider>().setQuery(value),
+                  const SizedBox(width: 10),
+                  IconButton.filledTonal(
+                    onPressed: _scanBarcodeAndOpenInventoryDetail,
+                    tooltip: l10n.scanBarcode,
+                    icon: const Icon(Icons.qr_code_scanner),
+                  ),
+                ],
               ),
             ),
             Padding(
@@ -473,7 +490,7 @@ class _InventoryScreenState extends State<InventoryScreen> {
   }
 
   Future<void> _showPurchaseDialog(InventoryProductRecord product) async {
-    await _showStockActionDialog(
+    final saved = await _showStockActionDialog(
       title: 'Purchase',
       requiresPurchasePrice: true,
       supportsSupplier: true,
@@ -486,10 +503,40 @@ class _InventoryScreenState extends State<InventoryScreen> {
           ),
     );
     await _refreshDashboard();
+
+    if (!mounted || !saved) {
+      return;
+    }
+
+    final nextAction = await showDialog<_PostPurchaseAction>(
+      context: context,
+      builder: (context) => AlertDialog(
+        title: const Text('Saved Successfully'),
+        actions: [
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(context, _PostPurchaseAction.scanNext),
+            child: const Text('Scan Next'),
+          ),
+          FilledButton(
+            onPressed: () => Navigator.pop(context, _PostPurchaseAction.done),
+            child: const Text('Done'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    if (nextAction == _PostPurchaseAction.scanNext) {
+      await _scanBarcodeAndOpenInventoryDetail();
+    }
   }
 
   Future<void> _showSaleDialog(InventoryProductRecord product) async {
-    await _showStockActionDialog(
+    final saved = await _showStockActionDialog(
       title: 'Sale',
       onSubmit: (form) => context.read<InventoryProvider>().sale(
             productId: product.productId,
@@ -498,10 +545,16 @@ class _InventoryScreenState extends State<InventoryScreen> {
           ),
     );
     await _refreshDashboard();
+
+    if (saved && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Sale saved successfully')),
+      );
+    }
   }
 
   Future<void> _showWastageDialog(InventoryProductRecord product) async {
-    await _showStockActionDialog(
+    final saved = await _showStockActionDialog(
       title: 'Wastage',
       requiresReason: true,
       onSubmit: (form) => context.read<InventoryProvider>().wastage(
@@ -512,10 +565,16 @@ class _InventoryScreenState extends State<InventoryScreen> {
           ),
     );
     await _refreshDashboard();
+
+    if (saved && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Wastage saved successfully')),
+      );
+    }
   }
 
   Future<void> _showAdjustmentDialog(InventoryProductRecord product) async {
-    await _showStockActionDialog(
+    final saved = await _showStockActionDialog(
       title: 'Adjustment',
       allowsDirection: true,
       onSubmit: (form) {
@@ -529,9 +588,15 @@ class _InventoryScreenState extends State<InventoryScreen> {
       },
     );
     await _refreshDashboard();
+
+    if (saved && mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(content: Text('Adjustment saved successfully')),
+      );
+    }
   }
 
-  Future<void> _showStockActionDialog({
+  Future<bool> _showStockActionDialog({
     required String title,
     bool requiresReason = false,
     bool allowsDirection = false,
@@ -700,10 +765,106 @@ class _InventoryScreenState extends State<InventoryScreen> {
       ),
     );
 
-    if (result == true && mounted) {
+    return result == true;
+  }
+
+  Future<void> _scanBarcodeAndOpenInventoryDetail() async {
+    final l10n = AppLocalizations.of(context)!;
+    final scanned = await showCameraBarcodeScanner(
+      context,
+      title: l10n.scanBarcode,
+    );
+
+    final query = scanned?.trim() ?? '';
+    if (query.isEmpty || !mounted) {
+      return;
+    }
+
+    await _lookupBarcodeAndOpenInventoryDetail(query);
+  }
+
+  Future<void> _lookupBarcodeAndOpenInventoryDetail(String query) async {
+    final matched =
+        await _productRepository.lookupProductBySearchPriority(query);
+    if (!mounted) {
+      return;
+    }
+
+    if (matched == null) {
+      await _showBarcodeNotFoundDialog();
+      return;
+    }
+
+    InventoryProductRecord? inventoryProduct;
+    final provider = context.read<InventoryProvider>();
+
+    for (final item in provider.products) {
+      if (item.productId == matched.id) {
+        inventoryProduct = item;
+        break;
+      }
+    }
+
+    if (inventoryProduct == null) {
+      await provider.refresh();
+      if (!mounted) {
+        return;
+      }
+
+      for (final item in provider.products) {
+        if (item.productId == matched.id) {
+          inventoryProduct = item;
+          break;
+        }
+      }
+    }
+
+    if (inventoryProduct == null) {
       ScaffoldMessenger.of(context).showSnackBar(
-        SnackBar(content: Text('$title saved successfully')),
+        const SnackBar(content: Text('Product not available in inventory.')),
       );
+      return;
+    }
+
+    _showProductDetail(inventoryProduct);
+  }
+
+  Future<void> _showBarcodeNotFoundDialog() async {
+    final action = await showDialog<_BarcodeNotFoundAction>(
+      context: context,
+      builder: (context) => AlertDialog(
+        content: const Text('Barcode not found.'),
+        actions: [
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(context, _BarcodeNotFoundAction.createProduct),
+            child: const Text('Create Product'),
+          ),
+          TextButton(
+            onPressed: () =>
+                Navigator.pop(context, _BarcodeNotFoundAction.scanAgain),
+            child: const Text('Scan Again'),
+          ),
+          FilledButton(
+            onPressed: () =>
+                Navigator.pop(context, _BarcodeNotFoundAction.cancel),
+            child: const Text('Cancel'),
+          ),
+        ],
+      ),
+    );
+
+    if (!mounted) {
+      return;
+    }
+
+    if (action == _BarcodeNotFoundAction.createProduct) {
+      Navigator.pushNamed(context, '/products');
+      return;
+    }
+
+    if (action == _BarcodeNotFoundAction.scanAgain) {
+      await _scanBarcodeAndOpenInventoryDetail();
     }
   }
 
@@ -963,4 +1124,15 @@ class _StockActionFormValue {
     required this.purchasePricePaise,
     required this.supplier,
   });
+}
+
+enum _BarcodeNotFoundAction {
+  createProduct,
+  scanAgain,
+  cancel,
+}
+
+enum _PostPurchaseAction {
+  scanNext,
+  done,
 }

@@ -19,6 +19,8 @@ class WalkInSession {
   final String cardMessage;
   final String specialInstructions;
   final List<PaymentSplit> payments;
+  final String? billDiscountType;
+  final int? billDiscountValue;
 
   const WalkInSession({
     this.draftOrderId,
@@ -37,6 +39,8 @@ class WalkInSession {
     this.cardMessage = '',
     this.specialInstructions = '',
     this.payments = const [],
+    this.billDiscountType,
+    this.billDiscountValue,
   });
 
   WalkInSession copyWith({
@@ -57,6 +61,8 @@ class WalkInSession {
     String? cardMessage,
     String? specialInstructions,
     List<PaymentSplit>? payments,
+    String? billDiscountType,
+    int? billDiscountValue,
   }) {
     return WalkInSession(
       draftOrderId: draftOrderId ?? this.draftOrderId,
@@ -75,6 +81,8 @@ class WalkInSession {
       cardMessage: cardMessage ?? this.cardMessage,
       specialInstructions: specialInstructions ?? this.specialInstructions,
       payments: payments ?? this.payments,
+      billDiscountType: billDiscountType ?? this.billDiscountType,
+      billDiscountValue: billDiscountValue ?? this.billDiscountValue,
     );
   }
 

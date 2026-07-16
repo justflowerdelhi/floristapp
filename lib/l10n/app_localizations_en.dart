@@ -1468,4 +1468,112 @@ class AppLocalizationsEn extends AppLocalizations {
 
   @override
   String get mostSoldItems => 'Most sold items';
+
+  @override
+  String get purchaseList => 'Purchase List';
+
+  @override
+  String get todayPurchaseList => 'Today\'s Purchase List';
+
+  @override
+  String get addItem => 'Add Item';
+
+  @override
+  String get editItem => 'Edit Item';
+
+  @override
+  String get deleteItem => 'Delete Item';
+
+  @override
+  String get product => 'Product';
+
+  @override
+  String get unit => 'Unit';
+
+  @override
+  String get priority => 'Priority';
+
+  @override
+  String get remarks => 'Remarks';
+
+  @override
+  String get purchased => 'Purchased';
+
+  @override
+  String get all => 'All';
+
+  @override
+  String get high => 'High';
+
+  @override
+  String get normal => 'Normal';
+
+  @override
+  String get low => 'Low';
+
+  @override
+  String get generateAutoSuggest => 'Generate Auto-Suggest';
+
+  @override
+  String get autoSuggestDescription => 'Add items where Current Stock < Minimum Stock';
+
+  @override
+  String get clearPurchased => 'Clear Purchased';
+
+  @override
+  String get clearPurchasedConfirm => 'Clear all purchased items?';
+
+  @override
+  String get noItems => 'No items in purchase list';
+
+  @override
+  String get addFirstItem => 'Add your first item';
+
+  @override
+  String get selectProduct => 'Select Product';
+
+  @override
+  String get enterQuantity => 'Enter Quantity';
+
+  @override
+  String get enterSupplier => 'Enter Supplier (Optional)';
+
+  @override
+  String get enterRemarks => 'Enter Remarks (Optional)';
+
+  @override
+  String get itemAdded => 'Item added successfully';
+
+  @override
+  String get itemUpdated => 'Item updated successfully';
+
+  @override
+  String get itemDeleted => 'Item deleted successfully';
+
+  @override
+  String get failedToAdd => 'Failed to add item';
+
+  @override
+  String get failedToUpdate => 'Failed to update item';
+
+  @override
+  String get failedToDelete => 'Failed to delete item';
+
+  @override
+  String get fillers => 'Fillers';
+
+  @override
+  String get foliage => 'Foliage';
+
+  @override
+  String get packing => 'Packing';
+
+  @override
+  String get accessories => 'Accessories';
+
+  @override
+  String get others => 'Others';
+
+  @override
+  String get generate => 'Generate';
 }

@@ -24,6 +24,11 @@ class CustomerManager {
   Future<CustomerRecord?> ensureCustomer({
     required String phone,
     required String name,
+    String birthdayMd = '',
+    String anniversaryMd = '',
+    String company = '',
+    String department = '',
+    String notes = '',
   }) async {
     final normalized = normalizePhone(phone);
     if (normalized.length != 10 || name.trim().isEmpty) {
@@ -35,7 +40,15 @@ class CustomerManager {
       return existing;
     }
 
-    return _customerRepository.create(phone: normalized, name: name.trim());
+    return _customerRepository.create(
+      phone: normalized,
+      name: name.trim(),
+      birthdayMd: birthdayMd,
+      anniversaryMd: anniversaryMd,
+      company: company,
+      department: department,
+      notes: notes,
+    );
   }
 
   Future<int> getTodayBirthdayCount() {
@@ -58,12 +71,26 @@ class CustomerManager {
     required int id,
     required String phone,
     required String name,
+    String birthdayMd = '',
+    String anniversaryMd = '',
+    String company = '',
+    String department = '',
+    String notes = '',
   }) async {
     final normalized = normalizePhone(phone);
     if (normalized.length != 10 || name.trim().isEmpty) {
       throw ArgumentError('Invalid phone or name');
     }
-    return _customerRepository.update(id: id, phone: normalized, name: name.trim());
+    return _customerRepository.update(
+      id: id,
+      phone: normalized,
+      name: name.trim(),
+      birthdayMd: birthdayMd,
+      anniversaryMd: anniversaryMd,
+      company: company,
+      department: department,
+      notes: notes,
+    );
   }
 
   Future<void> deleteCustomer(int id) async {

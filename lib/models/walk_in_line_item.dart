@@ -6,6 +6,8 @@ class WalkInLineItem {
   final int unitPricePaise;
   final int gstPercent;
   final int discountPaise;
+  final String? discountType;
+  final int? discountValue;
   final String source;
 
   const WalkInLineItem({
@@ -16,6 +18,8 @@ class WalkInLineItem {
     required this.unitPricePaise,
     this.gstPercent = 12,
     this.discountPaise = 0,
+    this.discountType,
+    this.discountValue,
     required this.source,
   });
 
@@ -23,6 +27,8 @@ class WalkInLineItem {
     int? quantity,
     int? unitPricePaise,
     int? discountPaise,
+    String? discountType,
+    int? discountValue,
   }) {
     return WalkInLineItem(
       productId: productId,
@@ -32,6 +38,8 @@ class WalkInLineItem {
       unitPricePaise: unitPricePaise ?? this.unitPricePaise,
       gstPercent: gstPercent,
       discountPaise: discountPaise ?? this.discountPaise,
+      discountType: discountType ?? this.discountType,
+      discountValue: discountValue ?? this.discountValue,
       source: source,
     );
   }

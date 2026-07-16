@@ -6,7 +6,7 @@ plugins {
 
 android {
     namespace = "com.example.floraprise_go"
-    compileSdk = flutter.compileSdkVersion
+    compileSdk = 36
     ndkVersion = flutter.ndkVersion
 
     compileOptions {
